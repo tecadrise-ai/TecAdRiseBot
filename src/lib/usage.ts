@@ -83,7 +83,7 @@ export function fmtTurnMeter(m: TurnMeter | null | undefined): string {
   if (!m) return '';
   const bits: string[] = [];
   if (m.hostChars) bits.push(`sys ~${fmtTok(estimateTokens(m.hostChars))}`);
-  bits.push(m.mcp.length ? `mcp ${m.mcp.join(',')}` : 'mcp none');
+  bits.push(m.mcp.length ? `${m.mcp.length} MCPs` : 'no MCPs');
   return bits.join(' · ');
 }
 

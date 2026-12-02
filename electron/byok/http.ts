@@ -91,6 +91,30 @@ export function formatByokFetchError(providerName: string, e: unknown): string {
   return `${providerName} request failed (${detail}).`;
 }
 
+/** Wait after 429. OpenRouter free-models-per-min is ~20/min; search/execute burns that. Cap 65s. */
+export function rateLimitWaitMs(res: Response | undefined, body: string, now = Date.now()): number {
+  const retryAfter = res?.headers.get('retry-after')?.trim() || '';
+  if (/^\d+$/.test(retryAfter)) {
+    return Math.min(65_000, Math.max(2_000, Number(retryAfter) * 1000));
+  }
+  const headerReset = Number(res?.headers.get('x-ratelimit-reset') || '');
+  let reset = Number.isFinite(headerReset) && headerReset > now ? headerReset : 0;
+  if (!reset && body.trim().startsWith('{')) {
+    try {
+      const j = JSON.parse(body) as {
+        error?: { metadata?: { headers?: Record<string, string> } };
+      };
+      const raw = j?.error?.metadata?.headers?.['X-RateLimit-Reset'] || j?.error?.metadata?.headers?.['x-ratelimit-reset'];
+      const n = Number(raw);
+      if (n > now) reset = n;
+    } catch {
+      /* ignore */
+    }
+  }
+  if (reset > now) return Math.min(65_000, Math.max(2_000, reset - now + 400));
+  return 15_000;
+}
+
 export function isByokRetryable(e: unknown, status?: number): boolean {
   if (status === 504 || status === 502 || status === 429) return true;
   const msg = `${e instanceof Error ? e.message : String(e)} ${

@@ -1030,8 +1030,8 @@ async function runAgentTurnInner(opts: {
           user: turnPrompt,
           images: imageParts,
           mcpServers: mcpForTurn,
-          onDelta: (text) => {
-            assembled = packAssistantBody('', text);
+          onDelta: (think, reply) => {
+            assembled = packAssistantBody(think, reply);
             db.updateMessageContent(assistantMessageId, assembled);
             emit('chat:stream-delta', {
               agentId: opts.agentId,
@@ -1039,9 +1039,20 @@ async function runAgentTurnInner(opts: {
               content: assembled,
             });
           },
+          onUsed: (next) => {
+            used = next;
+            db.patchMessageMeta(assistantMessageId, { used });
+            emit('chat:stream-delta', {
+              agentId: opts.agentId,
+              messageId: assistantMessageId,
+              content: assembled,
+              used,
+            });
+          },
           shouldStop: () => stopRequested.has(opts.agentId),
         });
         usage = result.usage;
+        if (result.stalled) stalled = true;
         if (result.inputBreak) {
           byokInput = result.inputBreak;
           db.patchMessageMeta(assistantMessageId, { byokInput });

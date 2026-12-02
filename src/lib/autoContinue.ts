@@ -22,8 +22,9 @@ export function shouldResumeTurn(opts: {
   const thinking = String(opts.thinking || '').trim();
   const open = openTodos(opts.todos);
   if (thinking && !answer) return true;
+  if (opts.stalled) return true;
   if (!open.length) return false;
-  if (opts.source === 'routine' || opts.stalled || !answer) return true;
+  if (opts.source === 'routine' || !answer) return true;
   return false;
 }
 

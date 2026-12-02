@@ -1,4 +1,5 @@
 /** Labels for tools / MCP / skills the model actually called this run. */
+import { MCP_CALL, MCP_SEARCH } from './byokToolSearch.ts';
 
 /** Names of MCP servers this host attaches. New catalog MCP uses its json key. */
 const SERVER_LABEL: Record<string, string> = {
@@ -80,9 +81,11 @@ export function labelUsed(rawName: string): string | null {
   if (SERVER_LABEL[key] || TOOL_LABEL[key]) return SERVER_LABEL[key] || TOOL_LABEL[key] || null;
   if (SERVER_LABEL[key.split('_')[0] || '']) return SERVER_LABEL[key.split('_')[0] || ''];
   if (TOOL_LABEL[key.split('_')[0] || '']) return TOOL_LABEL[key.split('_')[0] || ''];
+  if (/(^|_)shell$/i.test(key) || /^shell$/i.test(n)) return 'Shell';
   if (/^browser[_-]/i.test(n) || /playwright/i.test(n)) return 'Playwright';
   if (/workflow|step_current|step_done|review_verdict/i.test(n)) return 'Workflow';
-  if (/message_agent|list_peers|list_secret_names|show_connector/i.test(n)) return 'Host';
+  if (/message_agent|list_peers|list_secret_names|show_connector|read_file|list_dir|write_file/i.test(n))
+    return 'Host';
   if (/todowrite|updatetodos|^todo$/i.test(n)) return 'Todos';
   if (n.length > 40) return null;
   return prettyId(n.replace(/[_-]+/g, ' '));
@@ -208,6 +211,15 @@ export function labelsFromUnknown(
     }
   }
   return [...out];
+}
+
+/** mcp_search shows as MCP search; mcp_call shows the inner server (Zoho, GitHub, …). */
+export function labelsFromByokCall(fnName: string, args: Record<string, unknown> | null | undefined): string[] {
+  const a = args && typeof args === 'object' ? args : {};
+  if (fnName === MCP_SEARCH) return ['MCP search'];
+  const raw = fnName === MCP_CALL ? String(a.name || a.tool || '') : String(fnName || '');
+  const lab = labelUsed(raw);
+  return lab ? [lab] : [];
 }
 
 export function mergeUsed(cur: string[], incoming: string[]): string[] {

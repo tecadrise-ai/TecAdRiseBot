@@ -1,13 +1,17 @@
+import { packAssistantBody } from '../../src/lib/assistantBody';
 import { addUsage, measureByokInput, type ByokInputBreak, type TokenUsage } from '../../src/lib/usage';
+import { labelsFromByokCall, mergeUsed } from '../../src/lib/usedHoldings';
 import { byokUsesStream, normalizeBaseUrl, pickByokModelId } from '../../src/lib/byok';
 import { getByokProvider } from '../secrets';
 import { openMcpBridge, type BridgedTool } from './mcpBridge';
-import { byokPost, formatByokFetchError, isByokRetryable } from './http';
+import { byokPost, formatByokFetchError, isByokRetryable, rateLimitWaitMs } from './http';
 import type { McpServers } from '../../src/lib/mcpConfig';
 
-const MAX_ROUNDS = 24;
+const TOOL_RESULT_CHARS = 24_000;
 const FETCH_MS = 90_000;
 const FETCH_TRIES = 3;
+/** Same idle window as SDK STALL_MS. No round cap; Stop or 15 min with no progress ends the loop. */
+const STALL_MS = 15 * 60_000;
 const aborts = new Map<string, AbortController>();
 
 export function abortByokTurn(agentId: string): void {
@@ -59,6 +63,24 @@ function userContent(text: string, images: Array<{ data: string; mimeType: strin
   };
 }
 
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(Object.assign(new Error('abort'), { name: 'AbortError' }));
+      return;
+    }
+    const t = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(t);
+      reject(Object.assign(new Error('abort'), { name: 'AbortError' }));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 function linkAbort(a: AbortSignal, b: AbortSignal): AbortSignal {
   const any = (AbortSignal as unknown as { any?: (s: AbortSignal[]) => AbortSignal }).any;
   if (typeof any === 'function') return any([a, b]);
@@ -73,11 +95,28 @@ function linkAbort(a: AbortSignal, b: AbortSignal): AbortSignal {
   return c.signal;
 }
 
+function pieceReasoning(obj: unknown): string {
+  if (!obj || typeof obj !== 'object') return '';
+  const o = obj as Record<string, unknown>;
+  for (const k of ['reasoning_content', 'reasoning', 'thinking']) {
+    const v = o[k];
+    if (typeof v === 'string' && v) return v;
+  }
+  return '';
+}
+
+function appendThink(cur: string, add: string): string {
+  const t = add.trim();
+  if (!t) return cur;
+  const next = cur ? `${cur}\n\n${t}` : t;
+  return next.length > 100_000 ? next.slice(-100_000) : next;
+}
+
 async function readSse(
   res: Response,
-  onText: (t: string) => void,
+  onText: (t: { content: string; reasoning: string }) => void,
   shouldStop: () => boolean
-): Promise<{ content: string; tools: ToolAcc[]; usage: unknown; error?: string }> {
+): Promise<{ content: string; reasoning: string; tools: ToolAcc[]; usage: unknown; error?: string }> {
   const reader = res.body?.getReader();
   if (!reader) {
     const raw = await res.text();
@@ -86,6 +125,7 @@ async function readSse(
   const dec = new TextDecoder();
   let buf = '';
   let content = '';
+  let reasoning = '';
   const tools = new Map<number, ToolAcc>();
   let usage: unknown;
   while (!shouldStop()) {
@@ -106,10 +146,16 @@ async function readSse(
           finish_reason?: string;
           delta?: {
             content?: string | null;
+            reasoning?: string | null;
+            reasoning_content?: string | null;
+            thinking?: string | null;
             tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }>;
           };
           message?: {
             content?: string | null;
+            reasoning?: string | null;
+            reasoning_content?: string | null;
+            thinking?: string | null;
             tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }>;
           };
         }>;
@@ -119,14 +165,14 @@ async function readSse(
       } catch {
         continue;
       }
-      if (json.error?.message) return { content, tools: [...tools.values()], usage, error: json.error.message };
+      if (json.error?.message) return { content, reasoning, tools: [...tools.values()], usage, error: json.error.message };
       if (json.usage) usage = json.usage;
       const ch = json.choices?.[0];
+      const rPiece = pieceReasoning(ch?.delta) || pieceReasoning(ch?.message);
+      if (rPiece) reasoning += rPiece;
       const piece = String(ch?.delta?.content || ch?.message?.content || '');
-      if (piece) {
-        content += piece;
-        onText(content);
-      }
+      if (piece) content += piece;
+      if (piece || rPiece) onText({ content, reasoning });
       for (const tc of ch?.delta?.tool_calls || []) {
         const i = Number(tc.index) || 0;
         const cur = tools.get(i) || { id: '', name: '', args: '' };
@@ -145,11 +191,12 @@ async function readSse(
       }
     }
   }
-  return { content, tools: [...tools.values()].filter((t) => t.name), usage };
+  return { content, reasoning, tools: [...tools.values()].filter((t) => t.name), usage };
 }
 
 function parseJsonCompletion(raw: string): {
   content: string;
+  reasoning: string;
   tools: ToolAcc[];
   usage: unknown;
   error?: string;
@@ -160,6 +207,9 @@ function parseJsonCompletion(raw: string): {
     choices?: Array<{
       message?: {
         content?: string | null;
+        reasoning?: string | null;
+        reasoning_content?: string | null;
+        thinking?: string | null;
         tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }>;
       };
     }>;
@@ -167,12 +217,15 @@ function parseJsonCompletion(raw: string): {
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return { content: '', tools: [], usage: null, error: `BYOK returned non-JSON: ${raw.slice(0, 240)}` };
+    return { content: '', reasoning: '', tools: [], usage: null, error: `BYOK returned non-JSON: ${raw.slice(0, 240)}` };
   }
-  if (parsed.error?.message) return { content: '', tools: [], usage: parsed.usage, error: parsed.error.message };
+  if (parsed.error?.message) {
+    return { content: '', reasoning: '', tools: [], usage: parsed.usage, error: parsed.error.message };
+  }
   const msg = parsed.choices?.[0]?.message || {};
   return {
     content: String(msg.content || ''),
+    reasoning: pieceReasoning(msg),
     tools: (msg.tool_calls || [])
       .filter((c) => c.function?.name)
       .map((c, i) => ({
@@ -192,9 +245,16 @@ export async function runByokCompletion(opts: {
   user: string;
   images?: Array<{ data: string; mimeType: string }>;
   mcpServers?: McpServers;
-  onDelta: (text: string) => void;
+  onDelta: (thinking: string, answer: string) => void;
+  onUsed?: (used: string[]) => void;
   shouldStop: () => boolean;
-}): Promise<{ text: string; usage: TokenUsage | null; error?: string; inputBreak?: ByokInputBreak }> {
+}): Promise<{
+  text: string;
+  usage: TokenUsage | null;
+  error?: string;
+  inputBreak?: ByokInputBreak;
+  stalled?: boolean;
+}> {
   const provider = getByokProvider(opts.providerId);
   if (!provider?.apiKey) {
     return {
@@ -223,12 +283,27 @@ export async function runByokCompletion(opts: {
     userContent(opts.user, opts.images || []),
   ];
   const inputBreak = measureByokInput(opts.system, openaiTools, messages.slice(1));
-  const done = (extra: { text: string; usage: TokenUsage | null; error?: string }) => ({ ...extra, inputBreak });
-  let text = '';
+  const done = (extra: { text: string; usage: TokenUsage | null; error?: string; stalled?: boolean }) => ({
+    ...extra,
+    inputBreak,
+  });
+  let thinking = '';
+  let answer = '';
+  const packed = () => packAssistantBody(thinking, answer);
+  const emit = () => opts.onDelta(thinking, answer);
   let usage: TokenUsage | null = null;
+  let used: string[] = [];
+  let round = 0;
+  let lastActivity = Date.now();
+  const callCounts = new Map<string, number>();
   try {
-    for (let round = 0; round < MAX_ROUNDS; round++) {
-      if (opts.shouldStop() || ac.signal.aborted) return done({ text: text || 'Stopped.', usage });
+    for (;;) {
+      if (opts.shouldStop() || ac.signal.aborted) return done({ text: packed() || 'Stopped.', usage });
+      if (Date.now() - lastActivity >= STALL_MS) {
+        return done({ text: packed() || 'Stopped (idle).', usage, stalled: true });
+      }
+      lastActivity = Date.now();
+      round += 1;
       const stream = byokUsesStream(base);
       const body: Record<string, unknown> = {
         model,
@@ -249,12 +324,15 @@ export async function runByokCompletion(opts: {
         body.max_tokens = 4096;
         headers['NVCF-POLL-SECONDS'] = '55';
       }
-      const tries = stream ? 1 : FETCH_TRIES;
+      const tries = FETCH_TRIES;
       let res: Response | undefined;
       let rawText = '';
       for (let attempt = 1; attempt <= tries; attempt++) {
-        if (opts.shouldStop() || ac.signal.aborted) return done({ text: text || 'Stopped.', usage });
-        if (attempt > 1) opts.onDelta(`Contacting ${provider.name} (retry ${attempt}/${tries})…`);
+        if (opts.shouldStop() || ac.signal.aborted) return done({ text: packed() || 'Stopped.', usage });
+        if (attempt > 1) {
+          answer = `Contacting ${provider.name} (retry ${attempt}/${tries})…`;
+          emit();
+        }
         try {
           const init = {
             headers,
@@ -268,7 +346,7 @@ export async function runByokCompletion(opts: {
           const msg = e instanceof Error ? e.message : String(e);
           if (/abort/i.test(msg)) {
             return done({
-              text,
+              text: packed(),
               usage,
               error: opts.shouldStop()
                 ? undefined
@@ -276,57 +354,84 @@ export async function runByokCompletion(opts: {
             });
           }
           if (attempt < FETCH_TRIES && isByokRetryable(e)) continue;
-          return done({ text, usage, error: formatByokFetchError(provider.name, e) });
+          return done({ text: packed(), usage, error: formatByokFetchError(provider.name, e) });
         }
         const ctype = (res.headers.get('content-type') || '').toLowerCase();
         rawText = ctype.includes('json') && !ctype.includes('event-stream') ? await res.text() : '';
+        if (!res.ok && !rawText) rawText = await res.text().catch(() => '');
+        if (!res.ok && res.status === 429 && attempt < tries) {
+          const wait = rateLimitWaitMs(res, rawText);
+          answer = `${provider.name} rate limit, waiting ${Math.ceil(wait / 1000)}s…`;
+          emit();
+          lastActivity = Date.now();
+          try {
+            await sleep(wait, ac.signal);
+          } catch {
+            return done({ text: packed() || 'Stopped.', usage });
+          }
+          lastActivity = Date.now();
+          continue;
+        }
         if (!res.ok && attempt < FETCH_TRIES && isByokRetryable(null, res.status)) continue;
         break;
       }
-      if (!res) return done({ text, usage, error: `${provider.name} request failed.` });
+      if (!res) return done({ text: packed(), usage, error: `${provider.name} request failed.` });
       if (!res.ok) {
         const errBody = rawText || (await res.text().catch(() => ''));
         if (res.status === 401 || res.status === 403) {
           return done({
-            text,
+            text: packed(),
             usage,
             error: `${provider.name} rejected the token. Paste a valid key in Settings → BYOK and Save.`,
           });
         }
         if (res.status === 404 && /not found for account/i.test(errBody)) {
           return done({
-            text,
+            text: packed(),
             usage,
             error: `${provider.name}: model ${model} is not enabled on this NVIDIA account. Open the model on build.nvidia.com, generate a key, and use that exact model id.`,
           });
         }
         if (res.status === 504) {
           return done({
-            text,
+            text: packed(),
             usage,
             error: `${provider.name} did not finish ${model} in time (the NVIDIA function is still starting). Send again.`,
           });
         }
-        return done({ text, usage, error: `BYOK ${provider.name} ${res.status}: ${errBody.slice(0, 400)}` });
+        if (res.status === 429) {
+          return done({
+            text: packed(),
+            usage,
+            error: `${provider.name} rate limit (free-models-per-min). Wait a minute and send again, or use a paid model.`,
+          });
+        }
+        return done({ text: packed(), usage, error: `BYOK ${provider.name} ${res.status}: ${errBody.slice(0, 400)}` });
       }
       const parsed = rawText
         ? parseJsonCompletion(rawText)
-        : await readSse(res, (t) => {
-            text = t;
-            opts.onDelta(t);
-          }, () => opts.shouldStop() || ac.signal.aborted);
-      if (parsed.error) return done({ text: parsed.content || text, usage, error: parsed.error });
+        : await readSse(
+            res,
+            (t) => {
+              answer = t.content;
+              opts.onDelta(appendThink(thinking, t.reasoning), answer);
+            },
+            () => opts.shouldStop() || ac.signal.aborted
+          );
+      if (parsed.error) return done({ text: packed() || parsed.content, usage, error: parsed.error });
       const part = usageFrom(parsed.usage);
       if (part && (part.inputTokens || part.outputTokens)) usage = addUsage(usage, part);
-      if (parsed.content && parsed.content !== text) {
-        text = parsed.content;
-        opts.onDelta(text);
-      }
+      thinking = appendThink(thinking, parsed.reasoning);
+      answer = parsed.content;
+      emit();
       const toolCalls = parsed.tools.filter((t) => t.name);
-      if (!toolCalls.length) return done({ text: text.trim(), usage });
+      if (!toolCalls.length) return done({ text: packed(), usage });
+      thinking = appendThink(thinking, parsed.content);
+      answer = '';
+      emit();
       messages.push({
         role: 'assistant',
-        content: parsed.content || text,
+        content: parsed.content,
         tool_calls: toolCalls.map((c, i) => ({
           id: c.id || `call_${round}_${i}`,
           type: 'function',
@@ -334,7 +439,7 @@ export async function runByokCompletion(opts: {
         })),
       });
       for (let i = 0; i < toolCalls.length; i++) {
-        if (opts.shouldStop() || ac.signal.aborted) return done({ text: text || 'Stopped.', usage });
+        if (opts.shouldStop() || ac.signal.aborted) return done({ text: packed() || 'Stopped.', usage });
         const c = toolCalls[i];
         let args: Record<string, unknown> = {};
         try {
@@ -342,24 +447,39 @@ export async function runByokCompletion(opts: {
         } catch {
           args = {};
         }
+        const nextUsed = mergeUsed(used, labelsFromByokCall(c.name, args));
+        if (nextUsed.length !== used.length) {
+          used = nextUsed;
+          opts.onUsed?.(used);
+        }
+        const sig = `${c.name}:${JSON.stringify(args)}`;
+        const nSame = (callCounts.get(sig) || 0) + 1;
+        callCounts.set(sig, nSame);
         let result: string;
-        try {
-          result = await bridge.callTool(c.name, args);
-        } catch (e) {
-          result = JSON.stringify({ error: e instanceof Error ? e.message : String(e) });
+        if (nSame >= 3) {
+          result = JSON.stringify({
+            error:
+              'Same tool call repeated 3 times. Stop looping. Workspace: mcp_search query host then list_dir, read_file, write_file, or shell.',
+          });
+        } else {
+          try {
+            result = await bridge.callTool(c.name, args);
+          } catch (e) {
+            result = JSON.stringify({ error: e instanceof Error ? e.message : String(e) });
+          }
         }
         messages.push({
           role: 'tool',
           tool_call_id: c.id || `call_${round}_${i}`,
           name: c.name,
-          content: result.slice(0, 80_000),
+          content: result.slice(0, TOOL_RESULT_CHARS),
         });
       }
+      lastActivity = Date.now();
     }
-    return done({ text: text.trim() || '(tool loop limit)', usage });
   } catch (e) {
-    if (ac.signal.aborted || opts.shouldStop()) return done({ text: text || 'Stopped.', usage });
-    return done({ text, usage, error: e instanceof Error ? e.message : String(e) });
+    if (ac.signal.aborted || opts.shouldStop()) return done({ text: packed() || 'Stopped.', usage });
+    return done({ text: packed(), usage, error: e instanceof Error ? e.message : String(e) });
   } finally {
     aborts.delete(opts.agentId);
     bridge.close();

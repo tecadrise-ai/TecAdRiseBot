@@ -16,7 +16,7 @@ export const HF_BYOK_URL = BYOK_PRESETS[0].baseUrl;
 export const HF_BYOK_MODEL_LEGACY = 'Qwen/Qwen2.5-72B-Instruct';
 /** BYOK only. Connectors are mcp_search / mcp_call, not the Skills list. */
 export const BYOK_MCP_HINT =
-  'MCP apps this turn (mail, GitHub, browser, Canva, Fal, and Settings MCP): call mcp_search first, then mcp_call. Do not say you lack email or GitHub until mcp_search returns no hits. Skills are files, not those apps.';
+  'MCP this turn: mcp_search then mcp_call. Workspace: host list_dir, read_file, write_file, shell (search query host or shell). Shell cwd is the workspace, 90s. Do not repeat the same mcp_search. Skills are files, not apps.';
 /** OpenAI-compatible on the HF router; tool calling; ~262k context. */
 export const HF_BYOK_MODEL = 'Qwen/Qwen3-Next-80B-A3B-Instruct';
 

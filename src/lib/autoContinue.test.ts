@@ -27,6 +27,13 @@ describe('shouldResumeTurn', () => {
     assert.equal(shouldResumeTurn({ thinking: 'x', stopped: true }), false);
     assert.equal(shouldResumeTurn({ thinking: 'x', noAutoContinue: true }), false);
   });
+
+  it('resumes a stalled BYOK tool loop even without host todos', () => {
+    assert.equal(
+      shouldResumeTurn({ source: 'routine', stalled: true, answer: 'Let me check outreach.json' }),
+      true
+    );
+  });
 });
 
 describe('continuePrompt', () => {

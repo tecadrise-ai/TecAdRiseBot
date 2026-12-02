@@ -1,13 +1,12 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { McpServerEntry, McpServers } from '../../src/lib/mcpConfig';
 import { MCP_PROTOCOL_VERSION } from '../../src/lib/workflow/mcpProtocol';
+import { MCP_CALL, MCP_SEARCH, resolveBridgedTool, searchBridgedTools } from '../../src/lib/byokToolSearch';
 
 const HTTP_CONNECT_MS = 12_000;
 /** npx GitHub MCP often needs a cold start; 4s skipped it and BYOK had no connector tools. */
 const STDIO_CONNECT_MS = 30_000;
 const CALL_MS = 45_000;
-const TOOL_CAP = 128;
-const KEEP_SERVER = /^(tecadrise-host|github|agentmail|zoho|fal)/i;
 
 function connectBudget(entry: McpServerEntry): number {
   return entry.command && !entry.url ? STDIO_CONNECT_MS : HTTP_CONNECT_MS;
@@ -224,10 +223,48 @@ async function connectOne(server: string, entry: McpServerEntry): Promise<{ sess
   return { session: { server, call, notify, close }, tools };
 }
 
-function pickTools(tools: BridgedTool[]): BridgedTool[] {
-  const first = tools.filter((t) => KEEP_SERVER.test(t.server));
-  const rest = tools.filter((t) => !KEEP_SERVER.test(t.server));
-  return [...first, ...rest].slice(0, TOOL_CAP);
+function metaTools(): BridgedTool[] {
+  return [
+    {
+      server: 'tecadrisebot',
+      name: MCP_SEARCH,
+      openaiName: MCP_SEARCH,
+      description:
+        'Find MCP tools for this turn (Connectors + Settings MCP). Search then mcp_call. Query words like github, mail, browser, fal. Empty query lists servers.',
+      inputSchema: {
+        type: 'object',
+        properties: { query: { type: 'string', description: 'Words to match server or tool names' } },
+      },
+    },
+    {
+      server: 'tecadrisebot',
+      name: MCP_CALL,
+      openaiName: MCP_CALL,
+      description:
+        'Run one MCP tool from mcp_search. name is the hit name (server__tool). arguments is that tool JSON object.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'openaiName from mcp_search' },
+          arguments: { type: 'object', description: 'Arguments for that MCP tool' },
+        },
+        required: ['name'],
+      },
+    },
+  ];
+}
+
+function asArgs(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const v = JSON.parse(raw) as unknown;
+      if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>;
+    } catch {
+      /* ignore */
+    }
+  }
+  return {};
 }
 
 export async function openMcpBridge(servers: McpServers | undefined): Promise<{
@@ -236,18 +273,14 @@ export async function openMcpBridge(servers: McpServers | undefined): Promise<{
   close: () => void;
 }> {
   const sessions: Session[] = [];
-  const tools: BridgedTool[] = [];
-  const byOpenai = new Map<string, { server: string; name: string }>();
+  const catalog: BridgedTool[] = [];
   const entries = Object.entries(servers || {});
   const settled = await Promise.all(
     entries.map(([server, entry]) =>
       Promise.race([connectOne(server, entry), timeout(connectBudget(entry) + 1_000, `MCP ${server} skipped`)])
         .then((hit) => {
           sessions.push(hit.session);
-          for (const t of hit.tools) {
-            tools.push(t);
-            byOpenai.set(t.openaiName, { server: t.server, name: t.name });
-          }
+          for (const t of hit.tools) catalog.push(t);
         })
         .catch(() => undefined)
     )
@@ -255,9 +288,20 @@ export async function openMcpBridge(servers: McpServers | undefined): Promise<{
   void settled;
 
   return {
-    tools: pickTools(tools),
+    tools: catalog.length ? metaTools() : [],
     callTool: async (name, args) => {
-      const hit = byOpenai.get(name);
+      if (name === MCP_SEARCH) {
+        return JSON.stringify(searchBridgedTools(catalog, String(args.query || args.q || '')));
+      }
+      if (name === MCP_CALL) {
+        const inner = resolveBridgedTool(catalog, String(args.name || args.tool || ''));
+        if (!inner) return JSON.stringify({ error: `unknown tool ${String(args.name || '')}. Call mcp_search first.` });
+        const sess = sessions.find((s) => s.server === inner.server);
+        if (!sess) return JSON.stringify({ error: `MCP ${inner.server} is down` });
+        const result = await sess.call('tools/call', { name: inner.name, arguments: asArgs(args.arguments ?? args.args) });
+        return typeof result === 'string' ? result : JSON.stringify(result);
+      }
+      const hit = resolveBridgedTool(catalog, name);
       if (!hit) return JSON.stringify({ error: `unknown tool ${name}` });
       const sess = sessions.find((s) => s.server === hit.server);
       if (!sess) return JSON.stringify({ error: `MCP ${hit.server} is down` });

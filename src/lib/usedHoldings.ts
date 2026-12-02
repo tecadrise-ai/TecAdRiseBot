@@ -33,7 +33,7 @@ const TOOL_LABEL: Record<string, string> = {
 };
 
 const SKIP_NAME =
-  /^(thinking-delta|text-delta|usage|turn-ended|assistant|user|system|message|delta|update|item|mcp|tool|function|callmcptool|getmcptools)$/i;
+  /^(thinking-delta|text-delta|usage|turn-ended|assistant|user|system|message|delta|update|item|mcp|tool|function|callmcptool|getmcptools|mcp_search|mcp_call|mcpsearch|mcpcall)$/i;
 
 function prettyId(id: string): string {
   return id

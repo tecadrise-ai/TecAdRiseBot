@@ -236,7 +236,10 @@ export async function runByokCompletion(opts: {
         stream,
         temperature: 0.2,
       };
-      if (openaiTools.length) body.tools = openaiTools;
+      if (openaiTools.length) {
+        body.tools = openaiTools;
+        body.tool_choice = 'auto';
+      }
       const headers: Record<string, string> = {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',

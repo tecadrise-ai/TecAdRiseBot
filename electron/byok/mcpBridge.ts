@@ -223,14 +223,18 @@ async function connectOne(server: string, entry: McpServerEntry): Promise<{ sess
   return { session: { server, call, notify, close }, tools };
 }
 
-function metaTools(): BridgedTool[] {
+function metaTools(catalog: BridgedTool[]): BridgedTool[] {
+  const servers = [...new Set(catalog.map((t) => t.server))].filter(Boolean).join(', ') || 'none';
   return [
     {
       server: 'tecadrisebot',
       name: MCP_SEARCH,
       openaiName: MCP_SEARCH,
       description:
-        'Find MCP tools for this turn (Connectors + Settings MCP). Search then mcp_call. Query words like github, mail, browser, fal. Empty query lists servers.',
+        `Search MCP tools then mcp_call. Live servers: ${servers}. For inbox use query mail or zoho or agentmail. Empty query lists names. Never say an app is missing until this returns no hits.`.slice(
+          0,
+          512
+        ),
       inputSchema: {
         type: 'object',
         properties: { query: { type: 'string', description: 'Words to match server or tool names' } },
@@ -241,7 +245,7 @@ function metaTools(): BridgedTool[] {
       name: MCP_CALL,
       openaiName: MCP_CALL,
       description:
-        'Run one MCP tool from mcp_search. name is the hit name (server__tool). arguments is that tool JSON object.',
+        'Run one MCP tool. name is a hit name from mcp_search (server__tool). arguments is that tool JSON object.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -288,7 +292,7 @@ export async function openMcpBridge(servers: McpServers | undefined): Promise<{
   void settled;
 
   return {
-    tools: catalog.length ? metaTools() : [],
+    tools: catalog.length ? metaTools(catalog) : [],
     callTool: async (name, args) => {
       if (name === MCP_SEARCH) {
         return JSON.stringify(searchBridgedTools(catalog, String(args.query || args.q || '')));

@@ -1494,6 +1494,20 @@ function ByokBody() {
             {p.name}
           </button>
         ))}
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            setName('Custom');
+            setBaseUrl('');
+            setEditId('');
+            setApiKey('');
+            setModelsText('');
+            setShow(false);
+          }}
+        >
+          Custom
+        </button>
       </div>
       {rows.length ? (
         <table className="keys-table byok-providers-table">

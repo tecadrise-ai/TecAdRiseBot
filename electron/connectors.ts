@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import type { McpServers } from '../src/lib/mcpConfig';
 import { parseMcpJson } from '../src/lib/mcpConfig';
 import { handleMcpMessage, S, STR, type JsonRpcMessage, type JsonRpcReply } from '../src/lib/workflow/mcpProtocol';
+import { getBaseUrl } from './controlPlane';
 import * as db from './db';
 import { getConnectors, getEnvMap, keepSecret, MASK, setConnectors } from './secrets';
 const CANVA_MCP_URL = 'https://mcp.canva.com/mcp';
@@ -1341,7 +1342,6 @@ export async function connectorMcpServers(): Promise<McpServers> {
     };
   }
   Object.assign(out, zohoMailMcpFn());
-  const { getBaseUrl } = await import('./controlPlane');
   const ghTok = githubAccess(readStore().github);
   if (ghTok) {
     out.github = {

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { fmtUsed, labelUsed, labelsFromUnknown, mergeUsed, skillFromPath } from './usedHoldings.ts';
+import { fmtUsed, labelUsed, labelsFromByokCall, labelsFromUnknown, mergeUsed, skillFromPath } from './usedHoldings.ts';
 
 describe('labelUsed', () => {
   it('maps zoho, playwright, and host tools', () => {
@@ -12,8 +12,17 @@ describe('labelUsed', () => {
     assert.equal(labelUsed('mcp_fal_run'), 'Fal');
     assert.equal(labelUsed('tecadrise-host'), 'Host');
     assert.equal(labelUsed('Shell'), 'Shell');
+    assert.equal(labelUsed('tecadrise-host__shell'), 'Shell');
     assert.equal(labelUsed('mcp'), null);
     assert.equal(labelUsed('Search Designs'), 'Search Designs');
+  });
+});
+
+describe('labelsFromByokCall', () => {
+  it('names mcp_search and the inner mcp_call server', () => {
+    assert.deepEqual(labelsFromByokCall('mcp_search', { query: 'mail' }), ['MCP search']);
+    assert.deepEqual(labelsFromByokCall('mcp_call', { name: 'zoho_mail__zoho_mail_messages' }), ['Zoho']);
+    assert.deepEqual(labelsFromByokCall('mcp_call', { name: 'github__list_repos' }), ['GitHub']);
   });
 });
 

@@ -1,5 +1,8 @@
 import { BrowserWindow } from 'electron';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { exec } from 'node:child_process';
 import * as db from './db';
 import * as secrets from './secrets';
 import { listConnectors } from './connectors';
@@ -75,6 +78,46 @@ export function hostMcpExtras(agentId: string): { extraMcp: McpServers } {
   };
 }
 
+function workspaceRoot(agentId: string): string {
+  return path.resolve(db.agentWorkspacePath(agentId));
+}
+
+const SHELL_MS = 90_000;
+const SHELL_OUT = 80_000;
+
+function runWorkspaceShell(cwd: string, command: string): Promise<{
+  ok: boolean;
+  code: number | null;
+  stdout: string;
+  stderr: string;
+  timedOut?: boolean;
+}> {
+  return new Promise((resolve) => {
+    const child = exec(
+      command,
+      { cwd, timeout: SHELL_MS, maxBuffer: SHELL_OUT, windowsHide: true },
+      (err, stdout, stderr) => {
+        const timedOut = Boolean(err && /TIME(D)?OUT/i.test(String(err.message || err)));
+        resolve({
+          ok: !err,
+          code: typeof err?.code === 'number' ? err.code : err ? 1 : 0,
+          stdout: String(stdout || '').slice(0, SHELL_OUT),
+          stderr: String(stderr || '').slice(0, SHELL_OUT),
+          ...(timedOut ? { timedOut: true } : {}),
+        });
+      }
+    );
+    child.stdin?.end();
+  });
+}
+
+function resolveInWorkspace(agentId: string, rel: string): string | null {
+  const root = workspaceRoot(agentId);
+  const abs = path.resolve(root, String(rel || '.').replace(/^[/\\]+/, ''));
+  if (abs !== root && !abs.startsWith(root + path.sep)) return null;
+  return abs;
+}
+
 function tools(fromAgentId: string): McpTool[] {
   return [
     {
@@ -141,6 +184,76 @@ function tools(fromAgentId: string): McpTool[] {
         return hit;
       },
     },
+    {
+      name: 'list_dir',
+      description:
+        'List files in this agent workspace. BYOK has no Cursor Read/Shell. path is relative, default .',
+      inputSchema: S({ path: STR('Relative folder, default workspace root') }),
+      run: (args) => {
+        const rel = String(args.path || '.').trim() || '.';
+        const abs = resolveInWorkspace(fromAgentId, rel);
+        if (!abs) return { error: 'path must stay in the workspace' };
+        if (!fs.existsSync(abs)) return { error: `not found: ${rel}` };
+        const st = fs.statSync(abs);
+        if (!st.isDirectory()) return { error: `not a folder: ${rel}` };
+        const names = fs.readdirSync(abs).slice(0, 200);
+        return {
+          path: rel,
+          entries: names.map((n) => {
+            const p = path.join(abs, n);
+            let kind = 'other';
+            try {
+              const s = fs.statSync(p);
+              kind = s.isDirectory() ? 'dir' : 'file';
+            } catch {
+              /* ignore */
+            }
+            return { name: n, kind };
+          }),
+        };
+      },
+    },
+    {
+      name: 'read_file',
+      description:
+        'Read a text file in this agent workspace (PLAYBOOK.md, outreach.json, scripts). path is relative.',
+      inputSchema: S({ path: STR('Relative file path') }, ['path']),
+      run: (args) => {
+        const rel = String(args.path || '').trim();
+        const abs = resolveInWorkspace(fromAgentId, rel);
+        if (!abs) return { error: 'path must stay in the workspace' };
+        if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) return { error: `not a file: ${rel}` };
+        const raw = fs.readFileSync(abs, 'utf8');
+        const max = 80_000;
+        return { path: rel, truncated: raw.length > max, content: raw.slice(0, max) };
+      },
+    },
+    {
+      name: 'write_file',
+      description: 'Write a text file in this agent workspace. Overwrites. path is relative.',
+      inputSchema: S({ path: STR('Relative file path'), content: STR('Full file text') }, ['path', 'content']),
+      run: (args) => {
+        const rel = String(args.path || '').trim();
+        const abs = resolveInWorkspace(fromAgentId, rel);
+        if (!abs) return { error: 'path must stay in the workspace' };
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        const content = String(args.content ?? '');
+        fs.writeFileSync(abs, content, 'utf8');
+        return { ok: true, path: rel, bytes: Buffer.byteLength(content) };
+      },
+    },
+    {
+      name: 'shell',
+      description:
+        'Run one command in this agent workspace (cmd.exe on Windows). Timeout 90s. Use for python scripts when list_dir/read_file are not enough. Do not print secrets.bin.',
+      inputSchema: S({ command: STR('Command line, cwd is the workspace') }, ['command']),
+      run: async (args) => {
+        const command = String(args.command || '').trim();
+        if (!command) return { error: 'command is required' };
+        if (command.length > 8000) return { error: 'command too long' };
+        return runWorkspaceShell(workspaceRoot(fromAgentId), command);
+      },
+    },
   ];
 }
 
@@ -154,7 +267,7 @@ export async function handleHostMcp(
     name: HOST_MCP_NAME,
     version: '1.0.0',
     instructions:
-      'TecAdRiseBot host. list_peers then message_agent: that call waits and returns { reply }. list_secret_names returns names only. show_connector for app accounts. Do not curl 127.0.0.1.',
+      'TecAdRiseBot host. list_dir, read_file, write_file, shell for this workspace. list_peers then message_agent waits and returns { reply }. list_secret_names is names only. show_connector for app accounts. Do not curl 127.0.0.1.',
     tools: tools(agentId),
   };
   const batch = Array.isArray(body) ? body : [body];

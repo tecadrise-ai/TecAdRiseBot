@@ -7,7 +7,7 @@ import { v4 as uuid } from 'uuid';
 import * as db from './db';
 import { restoreFlattenedMarkdown } from '../src/lib/markdown';
 import { finalizeAssistantBody, packAssistantBody, unpackAssistantBody } from '../src/lib/assistantBody';
-import { addUsage, type TokenUsage } from '../src/lib/usage';
+import { addUsage, type ByokInputBreak, type TokenUsage } from '../src/lib/usage';
 import { resolveAgentSoul } from '../src/lib/soul';
 import { getApiKey, getByokProvider, getEnvMap } from './secrets';
 import { pickByokModelId, readAgentRuntime, readByokModelId, readByokProviderId, RUNTIME_BYOK } from '../src/lib/byok';
@@ -994,6 +994,7 @@ async function runAgentTurnInner(opts: {
 
   let assembled = '';
   let usage: TokenUsage | null = null;
+  let byokInput: ByokInputBreak | undefined;
   let used: string[] = [];
   let todos: TodoItem[] = [];
   let stalled = false;
@@ -1041,6 +1042,10 @@ async function runAgentTurnInner(opts: {
           shouldStop: () => stopRequested.has(opts.agentId),
         });
         usage = result.usage;
+        if (result.inputBreak) {
+          byokInput = result.inputBreak;
+          db.patchMessageMeta(assistantMessageId, { byokInput });
+        }
         if (result.error) {
           assembled = `Agent error: ${result.error}`;
           emit('chat:stream-error', { agentId: opts.agentId, messageId: assistantMessageId, error: assembled });
@@ -1555,6 +1560,7 @@ async function runAgentTurnInner(opts: {
       todos,
       used,
       finishedAt,
+      byokInput,
     });
     if (!opts.deferNotify) {
       maybeNotifyChatDone({

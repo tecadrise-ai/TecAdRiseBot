@@ -82,7 +82,59 @@ export function parseTurnMeter(meta: string | null): TurnMeter | null {
 export function fmtTurnMeter(m: TurnMeter | null | undefined): string {
   if (!m) return '';
   const bits: string[] = [];
-  if (m.hostChars) bits.push(`host ${fmtTok(m.hostChars)}`);
+  if (m.hostChars) bits.push(`sys ~${fmtTok(estimateTokens(m.hostChars))}`);
   bits.push(m.mcp.length ? `mcp ${m.mcp.join(',')}` : 'mcp none');
   return bits.join(' · ');
+}
+
+/** OpenAI-style char/4. Not a tokenizer; close enough to split billed input. */
+export function estimateTokens(chars: number): number {
+  return Math.max(0, Math.round(Number(chars) / 4));
+}
+
+export type ByokInputBreak = {
+  system: number;
+  tools: number;
+  user: number;
+  toolCount: number;
+};
+
+function jsonChars(v: unknown): number {
+  try {
+    return JSON.stringify(v).length;
+  } catch {
+    return 0;
+  }
+}
+
+export function measureByokInput(system: string, tools: unknown, userMessages: unknown): ByokInputBreak {
+  return {
+    system: estimateTokens(String(system || '').length),
+    tools: estimateTokens(jsonChars(tools)),
+    user: estimateTokens(jsonChars(userMessages)),
+    toolCount: Array.isArray(tools) ? tools.length : 0,
+  };
+}
+
+export function parseByokInputBreak(meta: string | null): ByokInputBreak | null {
+  if (!meta) return null;
+  try {
+    const o = JSON.parse(meta) as { byokInput?: ByokInputBreak };
+    const b = o.byokInput;
+    if (!b || typeof b !== 'object') return null;
+    return {
+      system: Number(b.system) || 0,
+      tools: Number(b.tools) || 0,
+      user: Number(b.user) || 0,
+      toolCount: Number(b.toolCount) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function fmtByokInputBreak(b: ByokInputBreak | null | undefined): string {
+  if (!b) return '';
+  const tools = b.toolCount ? `tools ${fmtTok(b.tools)} ×${b.toolCount}` : `tools ${fmtTok(b.tools)}`;
+  return `est sys ${fmtTok(b.system)} / ${tools} / chat ${fmtTok(b.user)}`;
 }

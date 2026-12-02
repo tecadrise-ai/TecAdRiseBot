@@ -2,7 +2,15 @@ import { memo, useEffect, useRef, useState } from 'react';
 import type { Agent, ChatMessage, WorkflowRunView } from '../types';
 import { WorkflowCard } from './WorkflowCard';
 import { MarkdownBody } from './MarkdownBody';
-import { fmtTs, fmtUsage, parseMessageUsage } from '../lib/usage';
+import {
+  fmtByokInputBreak,
+  fmtTs,
+  fmtTurnMeter,
+  fmtUsage,
+  parseByokInputBreak,
+  parseMessageUsage,
+  parseTurnMeter,
+} from '../lib/usage';
 import { fmtUsed, parseUsed } from '../lib/usedHoldings';
 import { formatModelLabel } from '../lib/modelOptions';
 import { readAgentRuntime, readByokModelId, RUNTIME_BYOK } from '../lib/byok';
@@ -138,6 +146,12 @@ function assistantMetaLine(m: ChatMessage): string {
   if (used) bits.push(used);
   const u = fmtUsage(parseMessageUsage(m.meta));
   if (u) bits.push(u);
+  const byok = fmtByokInputBreak(parseByokInputBreak(m.meta));
+  if (byok) bits.push(byok);
+  else {
+    const meter = fmtTurnMeter(parseTurnMeter(m.meta));
+    if (meter) bits.push(meter);
+  }
   return bits.join(' · ');
 }
 

@@ -10,7 +10,7 @@ import { finalizeAssistantBody, packAssistantBody, unpackAssistantBody } from '.
 import { addUsage, type ByokInputBreak, type TokenUsage } from '../src/lib/usage';
 import { resolveAgentSoul } from '../src/lib/soul';
 import { getApiKey, getByokProvider, getEnvMap } from './secrets';
-import { pickByokModelId, readAgentRuntime, readByokModelId, readByokProviderId, RUNTIME_BYOK } from '../src/lib/byok';
+import { BYOK_MCP_HINT, pickByokModelId, readAgentRuntime, readByokModelId, readByokProviderId, RUNTIME_BYOK } from '../src/lib/byok';
 import { abortByokTurn, runByokCompletion } from './byok/runner';
 import { DEFAULT_MODEL_ID, formatModelLabel, readLastMessages, readToastEnabled, toSdkModel, type CatalogModel } from '../src/lib/modelOptions';
 import { maybeNotifyChatDone } from './notify';
@@ -981,7 +981,7 @@ async function runAgentTurnInner(opts: {
     soul: instructions,
     system: readSystemPrompt(),
     memory: readSystemMemory(),
-    extraSystem: extras?.extraSystem,
+    extraSystem: [runtime === RUNTIME_BYOK ? BYOK_MCP_HINT : '', extras?.extraSystem || ''].filter(Boolean).join('\n\n'),
     checklist: extras?.checklistBlock,
   });
 

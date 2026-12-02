@@ -7,7 +7,7 @@ const HTTP_CONNECT_MS = 12_000;
 const STDIO_CONNECT_MS = 30_000;
 const CALL_MS = 45_000;
 const TOOL_CAP = 128;
-const KEEP_SERVER = /^(tecadrise-host|github|agentmail|zoho)/i;
+const KEEP_SERVER = /^(tecadrise-host|github|agentmail|zoho|fal)/i;
 
 function connectBudget(entry: McpServerEntry): number {
   return entry.command && !entry.url ? STDIO_CONNECT_MS : HTTP_CONNECT_MS;
@@ -81,14 +81,12 @@ function stdioSession(server: string, entry: McpServerEntry): Session {
   const isWin = process.platform === 'win32';
   let command = String(entry.command);
   if (isWin && command.toLowerCase() === 'npx') command = 'npx.cmd';
-  const ghTok = entry.env?.GITHUB_PERSONAL_ACCESS_TOKEN || entry.env?.GITHUB_TOKEN;
   const child: ChildProcessWithoutNullStreams = spawn(command, entry.args || [], {
     cwd: entry.cwd,
     env: {
       ...process.env,
       NPM_CONFIG_UPDATE_NOTIFIER: 'false',
       ...(entry.env || {}),
-      ...(ghTok ? { GITHUB_PERSONAL_ACCESS_TOKEN: ghTok, GITHUB_TOKEN: ghTok } : {}),
     },
     shell: false,
     windowsHide: true,

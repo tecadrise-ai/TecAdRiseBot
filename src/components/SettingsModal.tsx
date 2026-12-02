@@ -164,6 +164,8 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
   const [showMail, setShowMail] = useState(false);
   const [ctxKey, setCtxKey] = useState('');
   const [showCtx, setShowCtx] = useState(false);
+  const [falKey, setFalKey] = useState('');
+  const [showFal, setShowFal] = useState(false);
   const [ghClientId, setGhClientId] = useState('');
   const [ghSecret, setGhSecret] = useState('');
   const [showGhId, setShowGhId] = useState(false);
@@ -193,9 +195,10 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
   const tregRow = rows.find((r) => r.id === 'treg');
   const mailRow = rows.find((r) => r.id === 'agentmail');
   const ctxRow = rows.find((r) => r.id === 'context');
+  const falRow = rows.find((r) => r.id === 'fal');
   const ghRow = rows.find((r) => r.id === 'github');
   const extra = (id: string) =>
-    id === 'zoho' || id === 'treg' || id === 'agentmail' || id === 'context' || id === 'github';
+    id === 'zoho' || id === 'treg' || id === 'agentmail' || id === 'context' || id === 'github' || id === 'fal';
   useEffect(() => {
     if (zohoRow?.dc) setZohoDc(zohoRow.dc);
   }, [zohoRow?.dc]);
@@ -260,7 +263,9 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
             ? 'Saving AgentMail key…'
             : id === 'context'
               ? 'Saving Context.dev key…'
-              : id === 'github'
+              : id === 'fal'
+                ? 'Saving Fal.ai key…'
+                : id === 'github'
                 ? 'Browser opened. Approve GitHub, then this page will update.'
                 : id === 'elevenlabs'
                   ? 'Browser opened. Approve ElevenLabs, then this page will update.'
@@ -277,7 +282,9 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
               ? { apiKey: mailKey }
               : id === 'context'
                 ? { apiKey: ctxKey }
-                : id === 'github'
+                : id === 'fal'
+                  ? { apiKey: falKey }
+                  : id === 'github'
                   ? { clientId: ghClientId, clientSecret: ghSecret }
                   : undefined
       );
@@ -290,7 +297,9 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
               ? 'AgentMail connected. All agents get mail tools on the next turn.'
               : id === 'context'
                 ? 'Context.dev connected. All agents get scrape and search tools on the next turn.'
-                : id === 'github'
+                : id === 'fal'
+                  ? 'Fal.ai connected. All agents get Fal run / TTS tools on the next turn. The host sends the key.'
+                  : id === 'github'
                   ? 'GitHub connected. All agents get repo tools on the next turn.'
                   : id === 'elevenlabs'
                     ? 'ElevenLabs connected. All agents get voice tools on the next turn.'
@@ -314,6 +323,10 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
       if (res.ok && id === 'context') {
         setCtxKey('');
         setShowCtx(false);
+      }
+      if (res.ok && id === 'fal') {
+        setFalKey('');
+        setShowFal(false);
       }
       if (res.ok && id === 'github') {
         setGhClientId('');
@@ -348,7 +361,7 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
       <h2>Connectors</h2>
       <p className="hint">
         Global for every agent. Canva, Zoho, GitHub and ElevenLabs open the vendor site in your browser.
-        Treg, AgentMail and Context.dev use a saved token. Tokens stay in secrets.bin, not in MCP JSON.
+        Treg, AgentMail, Context.dev and Fal.ai use a saved token. Tokens stay in secrets.bin, not in MCP JSON.
         Agents call show_connector; this pane opens when an app is off.
       </p>
       {rows.map((r) => (
@@ -417,6 +430,10 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
                     if (r.id === 'context') {
                       setCtxKey('');
                       setShowCtx(false);
+                    }
+                    if (r.id === 'fal') {
+                      setFalKey('');
+                      setShowFal(false);
                     }
                     if (r.id === 'github') {
                       setGhClientId('');
@@ -960,6 +977,94 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
                             await window.tecapi.connectors.clearField('context', 'apiKey');
                             setCtxKey('');
                             setShowCtx(false);
+                            await refresh();
+                          })()
+                        }
+                      >
+                        Clear
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {r.id === 'fal' && open.fal ? (
+            <div className="connector-fields">
+              <p className="hint">
+                Key from fal.ai/dashboard/keys, sent as Authorization: Key. Keep it here, not in API Keys. Agents call
+                fal tools; they never see the value.
+              </p>
+              <table className="keys-table">
+                <tbody>
+                  <tr>
+                    <td className="keys-name">API key</td>
+                    <td>
+                      <input
+                        type={showFal ? 'text' : 'password'}
+                        value={falKey}
+                        onChange={(e) => {
+                          setFalKey(e.target.value);
+                          setShowFal(true);
+                        }}
+                        autoComplete="off"
+                        placeholder={falRow?.hasToken ? SECRET_MASK : 'Paste Fal key'}
+                        spellCheck={false}
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={!falRow?.hasToken && !falKey}
+                        onClick={() =>
+                          void (async () => {
+                            if (showFal) {
+                              setShowFal(false);
+                              setFalKey('');
+                              return;
+                            }
+                            const v = await window.tecapi.connectors.reveal('fal', 'apiKey');
+                            if (!v.trim()) {
+                              setStatus('Nothing stored. Paste a new key.');
+                              return;
+                            }
+                            setFalKey(v);
+                            setShowFal(true);
+                          })()
+                        }
+                      >
+                        {showFal ? 'Hide' : 'Show'}
+                      </button>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={!falKey.trim()}
+                        onClick={() =>
+                          void (async () => {
+                            const res = await window.tecapi.connectors.saveField('fal', 'apiKey', falKey);
+                            setStatus(res.ok ? 'Saved.' : res.error || 'Save failed');
+                            if (!res.ok) return;
+                            setFalKey('');
+                            setShowFal(false);
+                            await refresh();
+                          })()
+                        }
+                      >
+                        Save
+                      </button>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() =>
+                          void (async () => {
+                            await window.tecapi.connectors.clearField('fal', 'apiKey');
+                            setFalKey('');
+                            setShowFal(false);
                             await refresh();
                           })()
                         }

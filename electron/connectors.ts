@@ -5,14 +5,11 @@ import type { McpServers } from '../src/lib/mcpConfig';
 import { parseMcpJson } from '../src/lib/mcpConfig';
 import { handleMcpMessage, S, STR, type JsonRpcMessage, type JsonRpcReply } from '../src/lib/workflow/mcpProtocol';
 import * as db from './db';
-import { deleteEnvValue, getConnectors, getEnvMap, keepSecret, MASK, setConnectors } from './secrets';
+import { getConnectors, getEnvMap, keepSecret, MASK, setConnectors } from './secrets';
 const CANVA_MCP_URL = 'https://mcp.canva.com/mcp';
 const TREG_MCP_URL = 'https://treg.to/mcp/';
 const AGENTMAIL_MCP_URL = 'https://mcp.agentmail.to/mcp';
-const AGENTMAIL_ENV = 'AGENTMAIL_API_KEY';
 const CONTEXT_MCP_URL = 'https://mcp.context.dev/mcp';
-const CONTEXT_ENV = 'CONTEXT_DEV_API_KEY';
-const ELEVENLABS_ENV = 'ELEVENLABS_API_KEY';
 const ELEVENLABS_MCP_URL = 'https://api.elevenlabs.io/v1/mcp';
 const ELEVENLABS_AS_META = 'https://api.us.elevenlabs.io/.well-known/oauth-authorization-server';
 const ELEVENLABS_CALLBACK_PORT = 18769;
@@ -27,8 +24,6 @@ const ELEVENLABS_SCOPES = [
   'image_video_generation',
   'voice_generation',
 ].join(' ');
-const GITHUB_ENV = 'GITHUB_PERSONAL_ACCESS_TOKEN';
-const GITHUB_ENV_ALT = 'GITHUB_TOKEN';
 const GLOBAL_MCP_SETTING = 'mcp_servers_json';
 const CANVA_RESOURCE = 'https://mcp.canva.com';
 const AUTH_META = 'https://mcp.canva.com/.well-known/oauth-authorization-server';
@@ -90,6 +85,7 @@ export type GithubGrant = {
   accessToken?: string;
   token?: string;
 };
+export type FalGrant = { apiKey: string };
 
 type Store = {
   canva?: CanvaGrant;
@@ -99,6 +95,7 @@ type Store = {
   context?: ContextGrant;
   elevenlabs?: ElevenlabsGrant;
   github?: GithubGrant;
+  fal?: FalGrant;
 };
 
 const oauthListen = new Map<number, { server: http.Server; fail: (e: Error) => void }>();
@@ -387,6 +384,12 @@ export function listConnectors(): ConnectorRow[] {
       hasToken: Boolean(treg?.token),
       org: treg?.org || 'tecadrisebot',
     },
+    {
+      id: 'fal',
+      name: 'Fal.ai',
+      connected: Boolean(s.fal?.apiKey),
+      hasToken: Boolean(s.fal?.apiKey),
+    },
   ].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 }
 
@@ -483,9 +486,7 @@ export function absorbTregFromServers(servers: McpServers): { servers: McpServer
 export function absorbAgentmailFromServers(servers: McpServers): { servers: McpServers; moved: boolean } {
   const entry = servers.agentmail;
   if (!entry) return { servers, moved: false };
-  const fromHeader = resolveHeaderSecret(headerVal(entry.headers, ['x-api-key', 'Authorization']));
-  const fromEnv = getEnvMap()[AGENTMAIL_ENV] || '';
-  const token = fromHeader || fromEnv;
+  const token = resolveHeaderSecret(headerVal(entry.headers, ['x-api-key', 'Authorization']));
   if (token) {
     const cur = readStore();
     const stored = keepSecret(token, cur.agentmail?.apiKey);
@@ -499,9 +500,7 @@ export function absorbAgentmailFromServers(servers: McpServers): { servers: McpS
 export function absorbContextFromServers(servers: McpServers): { servers: McpServers; moved: boolean } {
   const entry = servers.context || servers['context-dev'];
   if (!entry) return { servers, moved: false };
-  const fromHeader = resolveHeaderSecret(headerVal(entry.headers, ['Authorization', 'x-api-key']));
-  const fromEnv = getEnvMap()[CONTEXT_ENV] || '';
-  const token = fromHeader || fromEnv;
+  const token = resolveHeaderSecret(headerVal(entry.headers, ['Authorization', 'x-api-key']));
   if (token) {
     const cur = readStore();
     const stored = keepSecret(token, cur.context?.apiKey);
@@ -531,6 +530,9 @@ export function absorbConnectorMcp(servers: McpServers): { servers: McpServers; 
   const gh = absorbGithubFromServers(cur);
   cur = gh.servers;
   if (gh.moved) notes.push('GitHub');
+  const fal = absorbFalFromServers(cur);
+  cur = fal.servers;
+  if (fal.moved) notes.push('Fal.ai');
   return { servers: cur, notes };
 }
 
@@ -545,9 +547,7 @@ export function absorbElevenlabsFromServers(servers: McpServers): { servers: Mcp
 export function absorbGithubFromServers(servers: McpServers): { servers: McpServers; moved: boolean } {
   const entry = servers.github;
   if (!entry) return { servers, moved: false };
-  const fromHeader = resolveHeaderSecret(headerVal(entry.headers, ['Authorization']));
-  const env = getEnvMap();
-  const token = fromHeader || env[GITHUB_ENV] || env[GITHUB_ENV_ALT] || '';
+  const token = resolveHeaderSecret(headerVal(entry.headers, ['Authorization']));
   if (token) {
     const cur = readStore();
     const stored = keepSecret(token, cur.github?.token);
@@ -555,6 +555,22 @@ export function absorbGithubFromServers(servers: McpServers): { servers: McpServ
   }
   const next = { ...servers };
   delete next.github;
+  return { servers: next, moved: true };
+}
+
+export function absorbFalFromServers(servers: McpServers): { servers: McpServers; moved: boolean } {
+  const entry = servers.fal || servers['fal-ai'] || servers.falai;
+  if (!entry) return { servers, moved: false };
+  const token = resolveHeaderSecret(headerVal(entry.headers, ['Authorization', 'X-Fal-Key']));
+  if (token) {
+    const cur = readStore();
+    const stored = keepSecret(token.replace(/^Key\s+/i, ''), cur.fal?.apiKey);
+    writeStore({ ...cur, fal: { apiKey: stored || token.replace(/^Key\s+/i, '') } });
+  }
+  const next = { ...servers };
+  delete next.fal;
+  delete next['fal-ai'];
+  delete next.falai;
   return { servers: next, moved: true };
 }
 
@@ -567,27 +583,6 @@ export function migrateTregFromMcpJson(): void {
       if (notes.length) db.setSetting(GLOBAL_MCP_SETTING, JSON.stringify(servers));
     }
   }
-  const cur = readStore();
-  if (!cur.agentmail?.apiKey) {
-    const k = getEnvMap()[AGENTMAIL_ENV];
-    if (k) writeStore({ ...cur, agentmail: { apiKey: k } });
-  }
-  if (getEnvMap()[AGENTMAIL_ENV]) deleteEnvValue(AGENTMAIL_ENV);
-  const after = readStore();
-  if (!after.context?.apiKey) {
-    const k = getEnvMap()[CONTEXT_ENV];
-    if (k) writeStore({ ...after, context: { apiKey: k } });
-  }
-  if (getEnvMap()[CONTEXT_ENV]) deleteEnvValue(CONTEXT_ENV);
-  if (getEnvMap()[ELEVENLABS_ENV]) deleteEnvValue(ELEVENLABS_ENV);
-  const ghStore = readStore();
-  if (!ghStore.github?.token) {
-    const env = getEnvMap();
-    const k = env[GITHUB_ENV] || env[GITHUB_ENV_ALT];
-    if (k) writeStore({ ...ghStore, github: { token: k } });
-  }
-  if (getEnvMap()[GITHUB_ENV]) deleteEnvValue(GITHUB_ENV);
-  if (getEnvMap()[GITHUB_ENV_ALT]) deleteEnvValue(GITHUB_ENV_ALT);
 }
 
 export function connectTreg(input: { token?: string; org?: string } = {}): { ok: boolean; error?: string } {
@@ -617,6 +612,21 @@ export function connectAgentmail(input: { apiKey?: string } = {}): { ok: boolean
 export function disconnectAgentmail(): { ok: true } {
   const s = readStore();
   if (s.agentmail) s.agentmail = { apiKey: '' };
+  writeStore(s);
+  return { ok: true };
+}
+
+export function connectFal(input: { apiKey?: string } = {}): { ok: boolean; error?: string } {
+  const stored = readStore().fal;
+  const apiKey = keepSecret(String(input.apiKey || '').replace(/^Key\s+/i, ''), stored?.apiKey);
+  if (!apiKey) return { ok: false, error: 'Paste the Fal.ai key, then Connect or Save.' };
+  writeStore({ ...readStore(), fal: { apiKey } });
+  return { ok: true };
+}
+
+export function disconnectFal(): { ok: true } {
+  const s = readStore();
+  if (s.fal) s.fal = { apiKey: '' };
   writeStore(s);
   return { ok: true };
 }
@@ -858,6 +868,175 @@ export async function handleGithubMcp(token: string, body: unknown): Promise<{ r
   return { replies };
 }
 
+function falKey(): string {
+  return String(readStore().fal?.apiKey || '').replace(/^Key\s+/i, '').trim();
+}
+
+function falMcpToken(): string {
+  const t = falKey();
+  return t ? crypto.createHash('sha256').update(`fal-mcp:${t}`).digest('hex').slice(0, 32) : '';
+}
+
+function falModelId(raw: string): string {
+  let s = String(raw || '').trim();
+  s = s.replace(/^https?:\/\/(queue\.)?fal\.run\//i, '').replace(/^\/+/, '');
+  if (!s || s.includes('..') || !/^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(s)) return '';
+  return s;
+}
+
+async function falHttp(
+  method: string,
+  url: string,
+  body?: unknown,
+  waitSec?: number
+): Promise<unknown> {
+  const key = falKey();
+  if (!key) return { error: 'Fal.ai is not connected' };
+  const headers: Record<string, string> = {
+    Authorization: `Key ${key}`,
+    Accept: 'application/json',
+  };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const wait = Math.max(0, Math.min(Number(waitSec) || 0, 120));
+  if (wait) headers.Prefer = `wait=${wait}`;
+  const res = await fetch(url, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(wait ? wait * 1000 + 15_000 : 60_000),
+  });
+  const text = await res.text();
+  let parsed: unknown = text;
+  try {
+    parsed = JSON.parse(text) as unknown;
+  } catch {
+    /* keep text */
+  }
+  if (!res.ok) return { error: `Fal ${res.status}`, body: parsed };
+  return parsed;
+}
+
+function falPayload(args: Record<string, unknown>): Record<string, unknown> {
+  const input = args.input;
+  if (input && typeof input === 'object' && !Array.isArray(input)) return input as Record<string, unknown>;
+  const skip = new Set(['model', 'input', 'sync', 'wait_seconds', 'request_id', 'voice_id']);
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(args)) {
+    if (skip.has(k) || v === undefined) continue;
+    out[k] = v;
+  }
+  if (args.voice_id && !out.voice) out.voice = args.voice_id;
+  return out;
+}
+
+function falMcpTools() {
+  return [
+    {
+      name: 'me',
+      description:
+        'Fal.ai connector is ON. The host sends the key. Call run or eleven_v3. Do not read secrets.bin or ${env:FALAI_KEY}.',
+      inputSchema: S({}),
+      run: () => ({ connected: true, provider: 'fal.ai' }),
+    },
+    {
+      name: 'run',
+      description:
+        'Run a Fal model. model is the id (e.g. fal-ai/flux/dev). input is the JSON body. sync true hits fal.run; otherwise queue.fal.run. wait_seconds (max 120) uses Prefer: wait on the queue.',
+      inputSchema: S(
+        {
+          model: STR('Fal model id, e.g. fal-ai/elevenlabs/tts/eleven-v3'),
+          input: { type: 'object', additionalProperties: true, description: 'JSON body for the model' },
+          sync: { type: 'boolean', description: 'If true, POST fal.run (short jobs)' },
+          wait_seconds: { type: 'number', description: 'Queue wait cap, max 120' },
+        },
+        ['model']
+      ),
+      run: (args: Record<string, unknown>) => {
+        const model = falModelId(String(args.model || ''));
+        if (!model) return { error: 'Invalid Fal model id' };
+        const body = falPayload(args);
+        const sync = args.sync === true;
+        const wait = Number(args.wait_seconds);
+        const host = sync ? 'https://fal.run' : 'https://queue.fal.run';
+        return falHttp('POST', `${host}/${model}`, body, sync ? 0 : wait);
+      },
+    },
+    {
+      name: 'status',
+      description: 'Queue status for a Fal request_id.',
+      inputSchema: S(
+        { model: STR('Fal model id used to submit'), request_id: STR('Queue request id') },
+        ['model', 'request_id']
+      ),
+      run: (args: Record<string, unknown>) => {
+        const model = falModelId(String(args.model || ''));
+        const id = String(args.request_id || '').trim();
+        if (!model || !id) return { error: 'model and request_id are required' };
+        return falHttp('GET', `https://queue.fal.run/${model}/requests/${encodeURIComponent(id)}/status`);
+      },
+    },
+    {
+      name: 'result',
+      description: 'Queue result for a Fal request_id. Returns public URLs; download those without the key.',
+      inputSchema: S(
+        { model: STR('Fal model id used to submit'), request_id: STR('Queue request id') },
+        ['model', 'request_id']
+      ),
+      run: (args: Record<string, unknown>) => {
+        const model = falModelId(String(args.model || ''));
+        const id = String(args.request_id || '').trim();
+        if (!model || !id) return { error: 'model and request_id are required' };
+        return falHttp('GET', `https://queue.fal.run/${model}/requests/${encodeURIComponent(id)}`);
+      },
+    },
+    {
+      name: 'eleven_v3',
+      description:
+        'Fal ElevenLabs TTS eleven-v3 (Justin Case and other Fal voices). Host sends the Fal key. text and voice required. Uses the queue with wait_seconds default 90.',
+      inputSchema: S(
+        {
+          text: STR('Speech text, v3 tags allowed'),
+          voice: STR('Fal / ElevenLabs voice id or name'),
+          wait_seconds: { type: 'number', description: 'Queue wait cap, default 90, max 120' },
+        },
+        ['text', 'voice']
+      ),
+      run: (args: Record<string, unknown>) => {
+        const text = String(args.text || '');
+        const voice = String(args.voice || args.voice_id || '').trim();
+        if (!text.trim() || !voice) return { error: 'text and voice are required' };
+        const wait = args.wait_seconds === undefined ? 90 : Number(args.wait_seconds);
+        return falHttp(
+          'POST',
+          'https://queue.fal.run/fal-ai/elevenlabs/tts/eleven-v3',
+          { text, voice },
+          wait
+        );
+      },
+    },
+  ];
+}
+
+export async function handleFalMcp(token: string, body: unknown): Promise<{ replies: JsonRpcReply[] } | null> {
+  const expect = falMcpToken();
+  if (!expect || !token || expect.length !== token.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(expect), Buffer.from(token))) return null;
+  const server = {
+    name: 'fal',
+    version: '1.0.0',
+    instructions:
+      'Fal.ai is connected. The host sends the API key. Use me, run, status, result, eleven_v3. Do not read secrets.bin. Do not use ${env:FALAI_KEY}. Do not tell the user to open Settings.',
+    tools: falMcpTools(),
+  };
+  const batch = Array.isArray(body) ? body : [body];
+  const replies: JsonRpcReply[] = [];
+  for (const msg of batch) {
+    const reply = await handleMcpMessage((msg || {}) as JsonRpcMessage, server);
+    if (reply) replies.push(reply);
+  }
+  return { replies };
+}
+
 export async function connectGithub(
   input: { clientId?: string; clientSecret?: string } = {}
 ): Promise<{ ok: boolean; error?: string }> {
@@ -929,6 +1108,7 @@ export function revealConnectorField(id: string, field: string): string {
   }
   if (id === 'agentmail' && field === 'apiKey') v = s.agentmail?.apiKey || '';
   if (id === 'context' && field === 'apiKey') v = s.context?.apiKey || '';
+  if (id === 'fal' && field === 'apiKey') v = s.fal?.apiKey || '';
   if (id === 'github') {
     if (field === 'token') v = githubAccess(s.github);
     else if (field === 'clientId') v = s.github?.clientId || '';
@@ -972,6 +1152,15 @@ export function saveConnectorField(
     const next = keepSecret(value, s.context?.apiKey);
     if (!next) return { ok: false, error: 'Enter a Context.dev API key' };
     s.context = { apiKey: next };
+    writeStore(s);
+    return { ok: true };
+  }
+  if (id === 'fal') {
+    const s = readStore();
+    if (field !== 'apiKey') return { ok: false, error: 'Unknown field' };
+    const next = keepSecret(String(value || '').replace(/^Key\s+/i, ''), s.fal?.apiKey);
+    if (!next) return { ok: false, error: 'Enter a Fal.ai API key' };
+    s.fal = { apiKey: next };
     writeStore(s);
     return { ok: true };
   }
@@ -1061,6 +1250,12 @@ export function clearConnectorField(id: string, field: string): { ok: true } {
       writeStore(s);
     }
   }
+  if (id === 'fal') {
+    if (field === 'apiKey' || field === 'all') {
+      s.fal = { apiKey: '' };
+      writeStore(s);
+    }
+  }
   if (id === 'elevenlabs' && field === 'all') {
     stopOAuthListen(ELEVENLABS_CALLBACK_PORT, 'Cancelled');
     delete s.elevenlabs;
@@ -1146,12 +1341,18 @@ export async function connectorMcpServers(): Promise<McpServers> {
     };
   }
   Object.assign(out, zohoMailMcpFn());
+  const { getBaseUrl } = await import('./controlPlane');
   const ghTok = githubAccess(readStore().github);
   if (ghTok) {
-    const { getBaseUrl } = await import('./controlPlane');
     out.github = {
       type: 'http',
       url: `${getBaseUrl()}/mcp/github/${githubMcpToken()}`,
+    };
+  }
+  if (falKey()) {
+    out.fal = {
+      type: 'http',
+      url: `${getBaseUrl()}/mcp/fal/${falMcpToken()}`,
     };
   }
   const ctx = readStore().context;

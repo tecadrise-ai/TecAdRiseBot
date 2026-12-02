@@ -454,7 +454,10 @@ export default function App() {
           setAgentSettingsOpen(false);
           setAgentSettingsTab('general');
         }}
-        onSaved={() => {
+        onSaved={(row) => {
+          if (row?.id) {
+            setAgents((list) => list.map((a) => (a.id === row.id ? { ...a, ...row } : a)));
+          }
           void refreshAgents();
           void refreshLeds();
           if (selectedId) void loadMessages(selectedId);

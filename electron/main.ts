@@ -10,12 +10,14 @@ import {
   connectAgentmail,
   connectCanva,
   connectContext,
+  connectFal,
   connectElevenlabs,
   connectGithub,
   connectTreg,
   disconnectAgentmail,
   disconnectCanva,
   disconnectContext,
+  disconnectFal,
   disconnectElevenlabs,
   disconnectGithub,
   disconnectTreg,
@@ -246,6 +248,7 @@ function registerIpc() {
     if (String(id) === 'agentmail') return connectAgentmail(opts || {});
     if (String(id) === 'context') return connectContext(opts || {});
     if (String(id) === 'github') return connectGithub(opts || {});
+    if (String(id) === 'fal') return connectFal(opts || {});
     if (String(id) === 'elevenlabs') return connectElevenlabs();
     return { ok: false, error: 'Unknown connector' };
   });
@@ -256,6 +259,7 @@ function registerIpc() {
     if (String(id) === 'agentmail') return disconnectAgentmail();
     if (String(id) === 'context') return disconnectContext();
     if (String(id) === 'github') return disconnectGithub();
+    if (String(id) === 'fal') return disconnectFal();
     if (String(id) === 'elevenlabs') return disconnectElevenlabs();
     return { ok: false, error: 'Unknown connector' };
   });

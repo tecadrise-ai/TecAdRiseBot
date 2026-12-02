@@ -2294,13 +2294,66 @@
   color: var(--text-secondary);
 }
 .byok-runtime-fields select,
-.byok-runtime-fields input {
+.byok-runtime-fields input,
+.byok-runtime-fields .menu-select {
   justify-self: start;
   width: min(100%, 420px);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
   padding: 9px 11px;
   background: #fff;
+}
+.byok-runtime-fields .menu-select {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.wf-overrides-general .menu-select,
+.field > .menu-select {
+  min-width: 0;
+}
+.menu-select {
+  position: relative;
+  min-width: 0;
+}
+.menu-select-btn {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 9px 28px 9px 11px;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23555' d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 10px center;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.menu-select-btn:focus {
+  border-color: #1a1a1a;
+  outline: none;
+}
+.menu-select-list {
+  position: fixed;
+  z-index: 80;
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: var(--shadow-modal);
+  overflow: auto;
+}
+.menu-select-list li {
+  padding: 7px 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.menu-select-list li:hover,
+.menu-select-list li.selected {
+  background: #f4f4f5;
+}
+.menu-select-list li.selected {
+  font-weight: 600;
 }
 
 /* Thinking / processing indicator */

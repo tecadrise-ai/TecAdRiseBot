@@ -11,13 +11,6 @@ const META_FILE = 'settings-meta.json';
 
 export const MASK = '**************************';
 export const CURSOR_KEY_NAME = 'CURSOR_SDK_API_KEY';
-const CONNECTOR_ENV_NAMES = new Set([
-  'AGENTMAIL_API_KEY',
-  'CONTEXT_DEV_API_KEY',
-  'ELEVENLABS_API_KEY',
-  'GITHUB_PERSONAL_ACCESS_TOKEN',
-  'GITHUB_TOKEN',
-]);
 
 export type ByokProviderSecret = {
   id: string;
@@ -218,7 +211,7 @@ export function getEnvMap(): Record<string, string> {
 
 export function listEnvPublic(): Array<{ name: string; masked: string }> {
   return Object.keys(getEnvMap())
-    .filter((name) => name !== CURSOR_KEY_NAME && !CONNECTOR_ENV_NAMES.has(name))
+    .filter((name) => name !== CURSOR_KEY_NAME)
     .sort()
     .map((name) => ({ name, masked: MASK }));
 }
@@ -232,7 +225,6 @@ export function revealAgentSecret(name: string): { ok: boolean; error?: string; 
   const n = String(name || '').trim();
   if (!n) return { ok: false, error: 'name is required' };
   if (n === CURSOR_KEY_NAME) return { ok: false, error: 'CURSOR_SDK_API_KEY is host-only' };
-  if (CONNECTOR_ENV_NAMES.has(n)) return { ok: false, error: 'Use Settings, Connectors for this key' };
   const v = getEnvMap()[n];
   if (v == null || v === '') return { ok: false, error: 'Unknown secret name' };
   return { ok: true, name: n, value: v };
@@ -264,7 +256,6 @@ export function revealSecret(name: string): string {
 export function setEnvValue(name: string, value: string): { ok: boolean; error?: string } {
   const key = String(name || '').trim();
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return { ok: false, error: 'Invalid name' };
-  if (CONNECTOR_ENV_NAMES.has(key)) return { ok: false, error: 'Use Settings, Connectors for this key' };
   const val = String(value ?? '');
   if (!val.trim() || isMasked(val)) return { ok: false, error: 'Enter a new value' };
   const env = getEnvMap();

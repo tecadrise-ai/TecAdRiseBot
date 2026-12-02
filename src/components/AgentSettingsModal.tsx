@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Agent, Routine, Workflow } from '../types';
 import { ModalBackdrop } from './ModalBackdrop';
+import { MenuSelect } from './MenuSelect';
 import { TaskModeFields, type TaskMode } from './TaskModeFields';
 import { WorkflowsPanel } from './WorkflowsPanel';
 import { normalizeSettings } from '../lib/workflow/definition';
@@ -39,7 +40,7 @@ type Props = {
   agent: Agent | null;
   initialTab?: SettingsTab;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (agent?: Agent | null) => void;
   onSessionCleared?: (agentId: string) => void;
 };
 
@@ -188,7 +189,7 @@ export function AgentSettingsModal({ open, agent, initialTab = 'general', onClos
                 effort: ownerEffort !== effort ? ownerEffort : undefined,
               },
             }).owner;
-      await window.tecapi.agents.update(agent!.id, {
+      const next = await window.tecapi.agents.update(agent!.id, {
         name: name.trim() || agent!.name,
         model: baseModelId(model.trim() || agent!.model),
         color,
@@ -207,7 +208,7 @@ export function AgentSettingsModal({ open, agent, initialTab = 'general', onClos
         },
       });
       setStatus('Saved.');
-      onSaved();
+      onSaved(next ?? undefined);
     } catch (e) {
       setStatus(e instanceof Error ? e.message : String(e));
     } finally {
@@ -392,10 +393,15 @@ export function AgentSettingsModal({ open, agent, initialTab = 'general', onClos
               </div>
               <label className="field">
                 <span>Runtime</span>
-                <select value={runtime} onChange={(e) => setRuntime(e.target.value as AgentRuntime)}>
-                  <option value={RUNTIME_CURSOR}>Cursor SDK</option>
-                  <option value={RUNTIME_BYOK}>BYOK</option>
-                </select>
+                <MenuSelect
+                  aria-label="Runtime"
+                  value={runtime}
+                  onChange={(v) => setRuntime(v as AgentRuntime)}
+                  options={[
+                    { value: RUNTIME_CURSOR, label: 'Cursor SDK' },
+                    { value: RUNTIME_BYOK, label: 'BYOK' },
+                  ]}
+                />
                 <span className="hint">
                   Cursor SDK is the default. BYOK uses a provider and token from Settings → BYOK (secrets.bin only).
                 </span>
@@ -405,37 +411,33 @@ export function AgentSettingsModal({ open, agent, initialTab = 'general', onClos
                   <span>BYOK provider and model</span>
                   <div className="byok-runtime-fields">
                     <span>Provider</span>
-                    <select
+                    <MenuSelect
+                      aria-label="BYOK provider"
                       value={byokProviderId}
-                      onChange={(e) => {
-                        const id = e.target.value;
+                      onChange={(id) => {
                         setByokProviderId(id);
                         setByokModelId(pickByokModelId(byokModelId, byokProviders.find((p) => p.id === id)?.models));
                       }}
-                    >
-                      <option value="">Select provider</option>
-                      {byokProviders.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                          {p.hasKey ? '' : ' (no key)'}
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: '', label: 'Select provider' },
+                        ...byokProviders.map((p) => ({
+                          value: p.id,
+                          label: `${p.name}${p.hasKey ? '' : ' (no key)'}`,
+                        })),
+                      ]}
+                    />
                     <span>Model</span>
-                    <select value={byokModelId} onChange={(e) => setByokModelId(e.target.value)}>
-                      {(() => {
+                    <MenuSelect
+                      aria-label="BYOK model"
+                      value={byokModelId}
+                      onChange={setByokModelId}
+                      options={(() => {
                         const ids = parseByokModels(byokProviders.find((p) => p.id === byokProviderId)?.models);
-                        return ids.length ? (
-                          ids.map((id) => (
-                            <option key={id} value={id}>
-                              {id}
-                            </option>
-                          ))
-                        ) : (
-                          <option value="">Add models in Settings → BYOK</option>
-                        );
+                        return ids.length
+                          ? ids.map((id) => ({ value: id, label: id }))
+                          : [{ value: '', label: 'Add models in Settings → BYOK' }];
                       })()}
-                    </select>
+                    />
                   </div>
                   <span className="hint">
                     Runner and Owner both use this model. Edit the list in Settings → BYOK.
@@ -447,67 +449,75 @@ export function AgentSettingsModal({ open, agent, initialTab = 'general', onClos
                 <span>Model, mode and effort</span>
                 <div className="wf-overrides wf-overrides-general">
                   <span>Runner</span>
-                  <select value={model} onChange={(e) => setModel(e.target.value)}>
-                    {dropdownModels(models).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.displayName || m.id}
-                      </option>
-                    ))}
-                    {!dropdownModels(models).find((m) => m.id === model) && model ? (
-                      <option value={model}>{model}</option>
-                    ) : null}
-                  </select>
-                  <select value={modelMode} onChange={(e) => setModelMode(e.target.value as ModelMode)}>
-                    <option value="usual">Usual</option>
-                    <option value="fast">Fast</option>
-                  </select>
-                  <select value={effort} onChange={(e) => setEffort(e.target.value)}>
-                    {effortParam(models.find((m) => m.id === model)).values.map((v) => (
-                      <option key={v.value} value={v.value}>
-                        {v.displayName || v.value}
-                      </option>
-                    ))}
-                    {!effortParam(models.find((m) => m.id === model)).values.some((v) => v.value === effort) ? (
-                      <option value={effort}>{effort}</option>
-                    ) : null}
-                  </select>
+                  <MenuSelect
+                    aria-label="Runner model"
+                    value={model}
+                    onChange={setModel}
+                    options={[
+                      ...dropdownModels(models).map((m) => ({ value: m.id, label: m.displayName || m.id })),
+                      ...(!dropdownModels(models).find((m) => m.id === model) && model
+                        ? [{ value: model, label: model }]
+                        : []),
+                    ]}
+                  />
+                  <MenuSelect
+                    aria-label="Runner mode"
+                    value={modelMode}
+                    onChange={(v) => setModelMode(v as ModelMode)}
+                    options={[
+                      { value: 'usual', label: 'Usual' },
+                      { value: 'fast', label: 'Fast' },
+                    ]}
+                  />
+                  <MenuSelect
+                    aria-label="Runner effort"
+                    value={effort}
+                    onChange={setEffort}
+                    options={[
+                      ...effortParam(models.find((m) => m.id === model)).values.map((v) => ({
+                        value: v.value,
+                        label: v.displayName || v.value,
+                      })),
+                      ...(!effortParam(models.find((m) => m.id === model)).values.some((v) => v.value === effort)
+                        ? [{ value: effort, label: effort }]
+                        : []),
+                    ]}
+                  />
 
                   <span>
                     Owner <span className="muted">(optional)</span>
                   </span>
-                  <select
+                  <MenuSelect
+                    aria-label="Owner model"
                     value={ownerModel}
-                    onChange={(e) => setOwnerModel(e.target.value)}
-                  >
-                    {dropdownModels(models).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.displayName || m.id}
-                      </option>
-                    ))}
-                    {ownerModel && !dropdownModels(models).some((m) => m.id === ownerModel) ? (
-                      <option value={ownerModel}>{ownerModel}</option>
-                    ) : null}
-                  </select>
-                  <select
+                    onChange={setOwnerModel}
+                    options={[
+                      ...dropdownModels(models).map((m) => ({ value: m.id, label: m.displayName || m.id })),
+                      ...(ownerModel && !dropdownModels(models).some((m) => m.id === ownerModel)
+                        ? [{ value: ownerModel, label: ownerModel }]
+                        : []),
+                    ]}
+                  />
+                  <MenuSelect
+                    aria-label="Owner mode"
                     value={ownerMode}
-                    onChange={(e) => setOwnerMode(e.target.value as ModelMode)}
-                  >
-                    <option value="usual">Usual</option>
-                    <option value="fast">Fast</option>
-                  </select>
-                  <select
+                    onChange={(v) => setOwnerMode(v as ModelMode)}
+                    options={[
+                      { value: 'usual', label: 'Usual' },
+                      { value: 'fast', label: 'Fast' },
+                    ]}
+                  />
+                  <MenuSelect
+                    aria-label="Owner effort"
                     value={ownerEffort}
-                    onChange={(e) => setOwnerEffort(e.target.value)}
-                  >
-                    {ownerEfforts.map((v) => (
-                      <option key={v.value} value={v.value}>
-                        {v.displayName || v.value}
-                      </option>
-                    ))}
-                    {!ownerEfforts.some((v) => v.value === ownerEffort) ? (
-                      <option value={ownerEffort}>{ownerEffort}</option>
-                    ) : null}
-                  </select>
+                    onChange={setOwnerEffort}
+                    options={[
+                      ...ownerEfforts.map((v) => ({ value: v.value, label: v.displayName || v.value })),
+                      ...(!ownerEfforts.some((v) => v.value === ownerEffort)
+                        ? [{ value: ownerEffort, label: ownerEffort }]
+                        : []),
+                    ]}
+                  />
                 </div>
                 <span className="hint">
                   The Runner is this agent: it chats and runs workflows. The Owner is a separate agent that never runs

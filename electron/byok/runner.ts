@@ -1,4 +1,4 @@
-import { addUsage, type TokenUsage } from '../../src/lib/usage';
+import { addUsage, measureByokInput, type ByokInputBreak, type TokenUsage } from '../../src/lib/usage';
 import { byokUsesStream, normalizeBaseUrl, pickByokModelId } from '../../src/lib/byok';
 import { getByokProvider } from '../secrets';
 import { openMcpBridge, type BridgedTool } from './mcpBridge';
@@ -194,7 +194,7 @@ export async function runByokCompletion(opts: {
   mcpServers?: McpServers;
   onDelta: (text: string) => void;
   shouldStop: () => boolean;
-}): Promise<{ text: string; usage: TokenUsage | null; error?: string }> {
+}): Promise<{ text: string; usage: TokenUsage | null; error?: string; inputBreak?: ByokInputBreak }> {
   const provider = getByokProvider(opts.providerId);
   if (!provider?.apiKey) {
     return {
@@ -222,11 +222,13 @@ export async function runByokCompletion(opts: {
     { role: 'system', content: opts.system },
     userContent(opts.user, opts.images || []),
   ];
+  const inputBreak = measureByokInput(opts.system, openaiTools, messages.slice(1));
+  const done = (extra: { text: string; usage: TokenUsage | null; error?: string }) => ({ ...extra, inputBreak });
   let text = '';
   let usage: TokenUsage | null = null;
   try {
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      if (opts.shouldStop() || ac.signal.aborted) return { text: text || 'Stopped.', usage };
+      if (opts.shouldStop() || ac.signal.aborted) return done({ text: text || 'Stopped.', usage });
       const stream = byokUsesStream(base);
       const body: Record<string, unknown> = {
         model,
@@ -248,7 +250,7 @@ export async function runByokCompletion(opts: {
       let res: Response | undefined;
       let rawText = '';
       for (let attempt = 1; attempt <= tries; attempt++) {
-        if (opts.shouldStop() || ac.signal.aborted) return { text: text || 'Stopped.', usage };
+        if (opts.shouldStop() || ac.signal.aborted) return done({ text: text || 'Stopped.', usage });
         if (attempt > 1) opts.onDelta(`Contacting ${provider.name} (retry ${attempt}/${tries})…`);
         try {
           const init = {
@@ -262,47 +264,47 @@ export async function runByokCompletion(opts: {
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           if (/abort/i.test(msg)) {
-            return {
+            return done({
               text,
               usage,
               error: opts.shouldStop()
                 ? undefined
                 : `${provider.name} timed out after ${FETCH_MS / 1000}s. Try again.`,
-            };
+            });
           }
           if (attempt < FETCH_TRIES && isByokRetryable(e)) continue;
-          return { text, usage, error: formatByokFetchError(provider.name, e) };
+          return done({ text, usage, error: formatByokFetchError(provider.name, e) });
         }
         const ctype = (res.headers.get('content-type') || '').toLowerCase();
         rawText = ctype.includes('json') && !ctype.includes('event-stream') ? await res.text() : '';
         if (!res.ok && attempt < FETCH_TRIES && isByokRetryable(null, res.status)) continue;
         break;
       }
-      if (!res) return { text, usage, error: `${provider.name} request failed.` };
+      if (!res) return done({ text, usage, error: `${provider.name} request failed.` });
       if (!res.ok) {
         const errBody = rawText || (await res.text().catch(() => ''));
         if (res.status === 401 || res.status === 403) {
-          return {
+          return done({
             text,
             usage,
             error: `${provider.name} rejected the token. Paste a valid key in Settings → BYOK and Save.`,
-          };
+          });
         }
         if (res.status === 404 && /not found for account/i.test(errBody)) {
-          return {
+          return done({
             text,
             usage,
             error: `${provider.name}: model ${model} is not enabled on this NVIDIA account. Open the model on build.nvidia.com, generate a key, and use that exact model id.`,
-          };
+          });
         }
         if (res.status === 504) {
-          return {
+          return done({
             text,
             usage,
             error: `${provider.name} did not finish ${model} in time (the NVIDIA function is still starting). Send again.`,
-          };
+          });
         }
-        return { text, usage, error: `BYOK ${provider.name} ${res.status}: ${errBody.slice(0, 400)}` };
+        return done({ text, usage, error: `BYOK ${provider.name} ${res.status}: ${errBody.slice(0, 400)}` });
       }
       const parsed = rawText
         ? parseJsonCompletion(rawText)
@@ -310,7 +312,7 @@ export async function runByokCompletion(opts: {
             text = t;
             opts.onDelta(t);
           }, () => opts.shouldStop() || ac.signal.aborted);
-      if (parsed.error) return { text: parsed.content || text, usage, error: parsed.error };
+      if (parsed.error) return done({ text: parsed.content || text, usage, error: parsed.error });
       const part = usageFrom(parsed.usage);
       if (part && (part.inputTokens || part.outputTokens)) usage = addUsage(usage, part);
       if (parsed.content && parsed.content !== text) {
@@ -318,7 +320,7 @@ export async function runByokCompletion(opts: {
         opts.onDelta(text);
       }
       const toolCalls = parsed.tools.filter((t) => t.name);
-      if (!toolCalls.length) return { text: text.trim(), usage };
+      if (!toolCalls.length) return done({ text: text.trim(), usage });
       messages.push({
         role: 'assistant',
         content: parsed.content || text,
@@ -329,7 +331,7 @@ export async function runByokCompletion(opts: {
         })),
       });
       for (let i = 0; i < toolCalls.length; i++) {
-        if (opts.shouldStop() || ac.signal.aborted) return { text: text || 'Stopped.', usage };
+        if (opts.shouldStop() || ac.signal.aborted) return done({ text: text || 'Stopped.', usage });
         const c = toolCalls[i];
         let args: Record<string, unknown> = {};
         try {
@@ -351,10 +353,10 @@ export async function runByokCompletion(opts: {
         });
       }
     }
-    return { text: text.trim() || '(tool loop limit)', usage };
+    return done({ text: text.trim() || '(tool loop limit)', usage });
   } catch (e) {
-    if (ac.signal.aborted || opts.shouldStop()) return { text: text || 'Stopped.', usage };
-    return { text, usage, error: e instanceof Error ? e.message : String(e) };
+    if (ac.signal.aborted || opts.shouldStop()) return done({ text: text || 'Stopped.', usage });
+    return done({ text, usage, error: e instanceof Error ? e.message : String(e) });
   } finally {
     aborts.delete(opts.agentId);
     bridge.close();

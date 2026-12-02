@@ -235,12 +235,14 @@ export default function App() {
           todos?: TodoItem[];
           used?: string[];
           finishedAt?: number;
+          byokInput?: unknown;
         };
         const extra: Record<string, unknown> = {};
         if (p.usage) extra.usage = p.usage;
         if (p.finishedAt) extra.finishedAt = p.finishedAt;
         if (p.todos && p.todos.length) extra.todos = p.todos;
         if (p.used && p.used.length) extra.used = p.used;
+        if (p.byokInput) extra.byokInput = p.byokInput;
         applyMessages(p.agentId, (prev) =>
           prev.map((m) =>
             m.id === p.messageId

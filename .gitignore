@@ -16,6 +16,7 @@ Thumbs.db
 .vite/
 
 .playwright-mcp/
+run/
 uploads/
 solar-temp-sensor/
 resources/icon-ideas/

@@ -19,6 +19,7 @@ import { buildHostSystemPrompt } from '../src/lib/promptHost';
 import { labelsFromUnknown, mergeUsed } from '../src/lib/usedHoldings';
 import { hostMcpExtras } from './hostMcp';
 import { auditTurn } from './audit';
+import { continuePrompt, MAX_AUTO_CONTINUE, shouldResumeTurn } from '../src/lib/autoContinue';
 import { applyTodoCallToList, parseNumberedTasks, todoCallFromDelta, type TodoCall, type TodoItem } from '../src/lib/todos';
 import { absorbConnectorMcp, connectorMcpServers } from './connectors';
 
@@ -821,12 +822,12 @@ type TurnResult = {
   failed?: boolean;
   todos?: TodoItem[];
   answer?: string;
+  thinking?: string;
 };
 
 /** Cancel a run that produced no stream event for this long (hung tool call). */
 const STALL_MS = 15 * 60_000;
-/** Extra automatic turns when a turn ends with unfinished todo items. */
-const MAX_AUTO_CONTINUE = 3;
+/** Extra automatic turns when a turn dies mid-thought or with unfinished todos. */
 
 async function runAgentTurnInner(opts: {
   agentId: string;
@@ -1574,22 +1575,8 @@ async function runAgentTurnInner(opts: {
     failed: /^(Error:|Agent error:)/i.test(String(assembled || '').trim()),
     todos,
     answer: unpackAssistantBody(assembled).answer,
+    thinking: unpackAssistantBody(assembled).thinking,
   };
-}
-
-function continuePrompt(n: number, r: TurnResult): string {
-  const open = (r.todos || []).filter((t) => t.status === 'pending' || t.status === 'inProgress');
-  const why = r.stalled
-    ? 'A step hung with no output for 15 minutes and was cancelled.'
-    : 'The previous turn ended before every todo item was finished.';
-  return [
-    `[Auto-continue ${n}/${MAX_AUTO_CONTINUE}] ${why}`,
-    'Unfinished items:',
-    ...open.map((t) => `- ${t.content} (${t.status})`),
-    'Do not redo finished work. Continue with the first unfinished item and finish all of them in this turn.',
-    'Wrap every browser, network, form send or script step in a hard timeout of about 90 seconds. If a step times out, hits a captcha, or fails twice, record it as failed or assist, skip it, and go on to the next item.',
-    'Never end the turn while an item is pending or in progress. Mark each item completed or cancelled with a reason, then give the final one-line result.',
-  ].join('\n');
 }
 
 export async function runAgentTurn(opts: {
@@ -1605,13 +1592,20 @@ export async function runAgentTurn(opts: {
   )) as TurnResult;
   let last = first;
   for (let n = 1; n <= MAX_AUTO_CONTINUE; n++) {
-    if (opts.extras?.noAutoContinue) break;
-    if (last.stopped || last.failed) break;
-    const open = (last.todos || []).filter((t) => t.status === 'pending' || t.status === 'inProgress');
-    if (!open.length) break;
-    // Chat turns may leave user-action items open on purpose, so only retry them after a hang or an empty reply.
-    const unattended = opts.source === 'routine';
-    if (!unattended && !last.stalled && last.answer) break;
+    if (
+      !shouldResumeTurn({
+        source: opts.source,
+        stopped: last.stopped,
+        failed: last.failed,
+        stalled: last.stalled,
+        noAutoContinue: opts.extras?.noAutoContinue,
+        todos: last.todos,
+        answer: last.answer,
+        thinking: last.thinking,
+      })
+    ) {
+      break;
+    }
     if (last.stalled) closeHandle(opts.agentId);
     const cont = last;
     last = (await enqueue(opts.agentId, () =>

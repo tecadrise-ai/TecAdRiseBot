@@ -172,6 +172,9 @@ function fitComposer(el: HTMLTextAreaElement): void {
   el.style.height = `${next}px`;
 }
 
+/** Survives ChatView remount when switching agents (`key={agent.id}`). */
+const composerDrafts = new Map<string, { text: string; pending: PendingAttachment[] }>();
+
 type ComposerProps = {
   agentId: string;
   agentName: string;
@@ -271,27 +274,24 @@ const Composer = memo(function Composer({
   onStop,
 }: ComposerProps) {
   const [sendNote, setSendNote] = useState('');
-  const [draft, setDraft] = useState('');
+  const saved = composerDrafts.get(agentId);
+  const [draft, setDraft] = useState(saved?.text ?? '');
   const [sending, setSending] = useState(false);
-  const [pending, setPending] = useState<PendingAttachment[]>([]);
+  const [pending, setPending] = useState<PendingAttachment[]>(saved?.pending ?? []);
   const [sendError, setSendError] = useState('');
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const asOwner = role === 'owner';
 
   useEffect(() => {
-    setDraft('');
-    setPending([]);
-    setSendError('');
-    const el = taRef.current;
-    if (el) {
-      el.style.height = 'auto';
-    }
-  }, [agentId]);
+    composerDrafts.set(agentId, { text: draft, pending });
+  }, [agentId, draft, pending]);
 
   useEffect(() => {
+    const el = taRef.current;
+    if (el) fitComposer(el);
     if (busy) return;
-    taRef.current?.focus();
+    el?.focus();
   }, [busy, agentId]);
 
   async function addFiles(files: FileList | File[]) {
@@ -315,6 +315,7 @@ const Composer = memo(function Composer({
     if ((!text && pending.length === 0) || sending) return;
     const attachments = pending;
     const mustStop = busy && !(asOwner && ownerName);
+    composerDrafts.delete(agentId);
     setDraft('');
     setPending([]);
     const el = taRef.current;

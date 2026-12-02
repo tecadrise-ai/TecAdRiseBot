@@ -11,6 +11,8 @@ const SERVER_LABEL: Record<string, string> = {
   agentmail: 'AgentMail',
   context: 'Context',
   treg: 'Treg',
+  fal: 'Fal',
+  falai: 'Fal',
   tecadrise_host: 'Host',
   'tecadrise-host': 'Host',
   tecadrise_workflows: 'Workflow',

@@ -5,7 +5,7 @@ import * as cp from './controlPlane';
 import * as workflows from './workflows/service';
 import { handleHostMcp } from './hostMcp';
 import { handleZohoMcp } from './zohoMail';
-import { handleGithubMcp } from './connectors';
+import { handleFalMcp, handleGithubMcp } from './connectors';
 
 let server: http.Server | null = null;
 let boundPort = 0;
@@ -89,13 +89,15 @@ async function handleMcpRoute(req: IncomingMessage, res: ServerResponse, method:
   let route: workflows.McpRoute | null = null;
   let zohoToken: string | null = null;
   let githubToken: string | null = null;
+  let falToken: string | null = null;
   let host: { agentId: string; token: string } | null = null;
   if (parts.length === 4 && parts[1] === 'run') route = { kind: 'run', runId: parts[2], token: parts[3] };
   if (parts.length === 4 && parts[1] === 'owner') route = { kind: 'owner', agentId: parts[2], token: parts[3] };
   if (parts.length === 4 && parts[1] === 'host') host = { agentId: parts[2], token: parts[3] };
   if (parts.length === 3 && parts[1] === 'zoho') zohoToken = parts[2];
   if (parts.length === 3 && parts[1] === 'github') githubToken = parts[2];
-  if (!route && !zohoToken && !githubToken && !host) {
+  if (parts.length === 3 && parts[1] === 'fal') falToken = parts[2];
+  if (!route && !zohoToken && !githubToken && !falToken && !host) {
     notFound(res);
     return;
   }
@@ -126,9 +128,11 @@ async function handleMcpRoute(req: IncomingMessage, res: ServerResponse, method:
     ? await handleZohoMcp(zohoToken, body)
     : githubToken
       ? await handleGithubMcp(githubToken, body)
-      : host
-        ? await handleHostMcp(host.agentId, host.token, body)
-        : await workflows.handleMcp(route!, body);
+      : falToken
+        ? await handleFalMcp(falToken, body)
+        : host
+          ? await handleHostMcp(host.agentId, host.token, body)
+          : await workflows.handleMcp(route!, body);
   if (!out) {
     notFound(res);
     return;

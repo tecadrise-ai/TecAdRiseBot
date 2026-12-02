@@ -1,4 +1,5 @@
 import { mcpFingerprint } from './mcpConfig';
+import { readAgentRuntime, readByokModelId, readByokProviderId } from './byok';
 
 export type ModelParam = { id: string; value: string };
 
@@ -109,6 +110,9 @@ export function shouldRecreateSdkAgent(
   const nextModel = patch.model ?? prev.model;
   if (readModelMode(patch.config, nextModel) !== readModelMode(prev.config, prev.model)) return true;
   if (readEffort(patch.config) !== readEffort(prev.config)) return true;
+  if (readAgentRuntime(patch.config) !== readAgentRuntime(prev.config)) return true;
+  if (readByokProviderId(patch.config) !== readByokProviderId(prev.config)) return true;
+  if (readByokModelId(patch.config) !== readByokModelId(prev.config)) return true;
   if (mcpFingerprint(patch.config) !== mcpFingerprint(prev.config)) return true;
   return false;
 }

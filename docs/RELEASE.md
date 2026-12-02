@@ -17,9 +17,9 @@ The Setup.exe, GitHub `master` + annotated tag, and `https://tecadrise.ai/downlo
 | Local Setup | `C:\TecAdRise\tecadrise-bot-release\TecAdRiseBot Setup 0.1.5.exe` |
 | Local zip | `C:\TecAdRise\tecadrise-bot-release\TecAdRiseBot-0.1.5-win-unpacked.zip` |
 
-Settings → Updates fetches `latest.json` and compares `version` to `package.json` / `app.getVersion()`. Next ship is **0.1.6**.
+Settings → Updates fetches `latest.json` and compares `version` to `package.json` / `app.getVersion()`. Next ship after this tag is **0.1.7**.
 
-0.1.5 is in-app BYOK (Cursor SDK or OpenAI-compatible provider), HTTP GitHub connector (no npx). Keys stay in `secrets.bin`.
+0.1.6 is Fal.ai HTTP connector, composer drafts per agent, thinking-only auto-continue, Owner/Runner toggle kept across turns, and downward model menus. Keys stay in `secrets.bin`. 0.1.5 was in-app BYOK and HTTP GitHub.
 
 | Paths | |
 | --- | --- |

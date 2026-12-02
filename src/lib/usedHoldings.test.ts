@@ -8,6 +8,8 @@ describe('labelUsed', () => {
     assert.equal(labelUsed('browser_navigate'), 'Playwright');
     assert.equal(labelUsed('mcp_playwright_browser_click'), 'Playwright');
     assert.equal(labelUsed('message_agent'), 'Host');
+    assert.equal(labelUsed('fal_eleven_v3'), 'Fal');
+    assert.equal(labelUsed('mcp_fal_run'), 'Fal');
     assert.equal(labelUsed('tecadrise-host'), 'Host');
     assert.equal(labelUsed('Shell'), 'Shell');
     assert.equal(labelUsed('mcp'), null);

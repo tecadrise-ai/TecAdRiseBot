@@ -124,7 +124,7 @@ function tools(fromAgentId: string): McpTool[] {
     {
       name: 'show_connector',
       description: 'Connector account state. Connect apps in Settings → Connectors. No secret values.',
-      inputSchema: S({ id: STR('Optional connector id, e.g. github or zoho') }),
+      inputSchema: S({ id: STR('Optional connector id, e.g. github, fal, or zoho') }),
       run: (args) => {
         const rows = listConnectors().map((c) => ({
           id: c.id,

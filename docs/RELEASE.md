@@ -6,20 +6,19 @@ The Setup.exe, GitHub `master` + annotated tag, and `https://tecadrise.ai/downlo
 
 | | |
 | --- | --- |
-| Version | **0.1.5** |
-| Git tag | `v0.1.5` |
-| Git commit | `fb3d61815948915e42f513556844094c9e14d2a3` |
-| GitHub | https://github.com/tecadrise-ai/TecAdRiseBot/tree/fb3d61815948915e42f513556844094c9e14d2a3 |
+| Version | **0.1.6** |
+| Git tag | `v0.1.6` |
+| Git commit | `8aa777057e856fed2cad8e3c5824ac6a76a2f3c9` |
+| GitHub | https://github.com/tecadrise-ai/TecAdRiseBot/tree/8aa777057e856fed2cad8e3c5824ac6a76a2f3c9 |
 | latest.json | https://tecadrise.ai/downloads/tecadrisebot/latest.json |
-| Setup (public) | https://tecadrise.ai/downloads/tecadrisebot/TecAdRiseBot-Setup-0.1.5.exe |
-| SHA-256 | `95a1f814d845a43c6a1612ff4ec320c3a24b11c619c35c6232adbb06edc2d633` |
+| Setup (public) | https://tecadrise.ai/downloads/tecadrisebot/TecAdRiseBot-Setup-0.1.6.exe |
+| SHA-256 | `872b11034d84b7b606a159658e04b9fc83d0bd4732135dc6470c0efff67c4063` |
 | Product page | https://tecadrise.ai/products/tecadrisebot |
-| Local Setup | `C:\TecAdRise\tecadrise-bot-release\TecAdRiseBot Setup 0.1.5.exe` |
-| Local zip | `C:\TecAdRise\tecadrise-bot-release\TecAdRiseBot-0.1.5-win-unpacked.zip` |
+| Local Setup | `C:\TecAdRise\tecadrise-bot-release\TecAdRiseBot Setup 0.1.6.exe` |
 
-Settings → Updates fetches `latest.json` and compares `version` to `package.json` / `app.getVersion()`. Next ship after this tag is **0.1.7**.
+Settings → Updates fetches `latest.json` and compares `version` to `package.json` / `app.getVersion()`. Next ship is **0.1.7**.
 
-0.1.6 is Fal.ai HTTP connector, composer drafts per agent, thinking-only auto-continue, Owner/Runner toggle kept across turns, and downward model menus. Keys stay in `secrets.bin`. 0.1.5 was in-app BYOK and HTTP GitHub.
+0.1.6 is Fal.ai HTTP connector, composer drafts per agent, thinking-only auto-continue, Owner/Runner toggle kept across turns, and downward model menus. Keys stay in `secrets.bin`.
 
 | Paths | |
 | --- | --- |
@@ -80,7 +79,7 @@ VPS login is **not** in this repo. It uses `TECADRISE_VPS_PASSWORD` or the same 
 Already built:
 
 ```bat
-python scripts/publish-release.py --skip-build --exe "C:\TecAdRise\tecadrise-bot-release\TecAdRiseBot Setup 0.1.5.exe"
+python scripts/publish-release.py --skip-build --exe "C:\TecAdRise\tecadrise-bot-release\TecAdRiseBot Setup 0.1.6.exe"
 ```
 
 ---

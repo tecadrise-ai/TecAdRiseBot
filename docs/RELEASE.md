@@ -8,11 +8,11 @@ The Setup.exe, GitHub `master` + annotated tag, and `https://tecadrise.ai/downlo
 | --- | --- |
 | Version | **0.1.7** |
 | Git tag | `v0.1.7` |
-| Git commit | `7c2db34c9895299ab9f82d679f93da51ebc31dfc` |
-| GitHub | https://github.com/tecadrise-ai/TecAdRiseBot/tree/7c2db34c9895299ab9f82d679f93da51ebc31dfc |
+| Git commit | `b1a9fcc2b45533873c4822c56a86157fe4a69c78` |
+| GitHub | https://github.com/tecadrise-ai/TecAdRiseBot/tree/b1a9fcc2b45533873c4822c56a86157fe4a69c78 |
 | latest.json | https://tecadrise.ai/downloads/tecadrisebot/latest.json |
 | Setup (public) | https://tecadrise.ai/downloads/tecadrisebot/TecAdRiseBot-Setup-0.1.7.exe |
-| SHA-256 | `(after upload)` |
+| SHA-256 | `136230eec690f969fe36cf27a072b9f783ad4fb6b0fd71f043291b01b91600ce` |
 | Product page | https://tecadrise.ai/products/tecadrisebot |
 | Local Setup | `C:\TecAdRise\tecadrise-bot-release\TecAdRiseBot Setup 0.1.7.exe` |
 

@@ -6,19 +6,19 @@ The Setup.exe, GitHub `master` + annotated tag, and `https://tecadrise.ai/downlo
 
 | | |
 | --- | --- |
-| Version | **0.1.6** |
-| Git tag | `v0.1.6` |
-| Git commit | `8aa777057e856fed2cad8e3c5824ac6a76a2f3c9` |
-| GitHub | https://github.com/tecadrise-ai/TecAdRiseBot/tree/8aa777057e856fed2cad8e3c5824ac6a76a2f3c9 |
+| Version | **0.1.7** |
+| Git tag | `v0.1.7` |
+| Git commit | `(this tag)` |
+| GitHub | https://github.com/tecadrise-ai/TecAdRiseBot |
 | latest.json | https://tecadrise.ai/downloads/tecadrisebot/latest.json |
-| Setup (public) | https://tecadrise.ai/downloads/tecadrisebot/TecAdRiseBot-Setup-0.1.6.exe |
-| SHA-256 | `872b11034d84b7b606a159658e04b9fc83d0bd4732135dc6470c0efff67c4063` |
+| Setup (public) | https://tecadrise.ai/downloads/tecadrisebot/TecAdRiseBot-Setup-0.1.7.exe |
+| SHA-256 | `(after upload)` |
 | Product page | https://tecadrise.ai/products/tecadrisebot |
-| Local Setup | `C:\TecAdRise\tecadrise-bot-release\TecAdRiseBot Setup 0.1.6.exe` |
+| Local Setup | `C:\TecAdRise\tecadrise-bot-release\TecAdRiseBot Setup 0.1.7.exe` |
 
-Settings → Updates fetches `latest.json` and compares `version` to `package.json` / `app.getVersion()`. Next ship is **0.1.7**.
+Settings → Updates fetches `latest.json` and compares `version` to `package.json` / `app.getVersion()`. Next ship is **0.1.8**.
 
-0.1.6 is Fal.ai HTTP connector, composer drafts per agent, thinking-only auto-continue, Owner/Runner toggle kept across turns, and downward model menus. Keys stay in `secrets.bin`.
+0.1.7 is BYOK MCP search/execute (no full tool-schema dump), live used-tool labels, thinking kept across tool rounds, host list_dir/read_file/write_file/shell, no 24-round cap, OpenRouter 429 wait, and a Custom BYOK preset. Keys stay in `secrets.bin`.
 
 | Paths | |
 | --- | --- |
@@ -38,18 +38,18 @@ Dev work stays `npm run dev`. Do not iterate on a packaged exe.
 
 1. Working tree **clean**.
 2. Bump `"version"` in `package.json`. If `TecAdRiseBot Setup 0.1.4.exe` already exists, **do not build 0.1.4 again**.
-3. Commit on `master`: `V03: 0.1.6 — …`
+3. Commit on `master`: `V03: 0.1.7 — …`
 4. Annotated tag **on that commit**:
 
 ```bat
-git tag -a v0.1.6 -m "TecAdRiseBot 0.1.6"
+git tag -a v0.1.7 -m "TecAdRiseBot 0.1.7"
 ```
 
 5. `python scripts/publish-release.py` pushes `master` and the tag, then uploads. If you build by hand, push both **before** the exe leaves this PC:
 
 ```bat
 git push origin master
-git push origin v0.1.6
+git push origin v0.1.7
 ```
 
 `latest.json` fields `version`, `gitTag`, `gitCommit`, `sha256`, `setupUrl` must match the GitHub tag.
@@ -79,7 +79,7 @@ VPS login is **not** in this repo. It uses `TECADRISE_VPS_PASSWORD` or the same 
 Already built:
 
 ```bat
-python scripts/publish-release.py --skip-build --exe "C:\TecAdRise\tecadrise-bot-release\TecAdRiseBot Setup 0.1.6.exe"
+python scripts/publish-release.py --skip-build --exe "C:\TecAdRise\tecadrise-bot-release\TecAdRiseBot Setup 0.1.7.exe"
 ```
 
 ---
@@ -126,7 +126,7 @@ If the **page** (not the exe) changed: commit **only** that JS file in the TecAd
 
 ## Checklist
 
-- [ ] New `package.json` version (not 0.1.5)
+- [ ] New `package.json` version (not 0.1.6)
 - [ ] Commit `V03: <version> — …` on `master`
 - [ ] Tag `v<version>` on **that** commit
 - [ ] `python scripts/publish-release.py`

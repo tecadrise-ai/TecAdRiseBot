@@ -1,1 +1,1 @@
-export * from '../../src/lib/trace/runtime';
+export * from '../../src/lib/trace/runtime.ts';

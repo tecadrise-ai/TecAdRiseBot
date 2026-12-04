@@ -1,27 +1,27 @@
 import { app, BrowserWindow } from 'electron';
-import { chatImageUrl, saveChatImage } from './chatImages';
+import { chatImageUrl, saveChatImage } from './chatImages.ts';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { v4 as uuid } from 'uuid';
-import * as db from './db';
-import { restoreFlattenedMarkdown } from '../src/lib/markdown';
-import { finalizeAssistantBody, packAssistantBody, unpackAssistantBody } from '../src/lib/assistantBody';
-import { addUsage, type ByokInputBreak, type TokenUsage } from '../src/lib/usage';
-import { resolveAgentSoul } from '../src/lib/soul';
-import { getApiKey, getByokProvider, getEnvMap } from './secrets';
-import { BYOK_MCP_HINT, pickByokModelId, readAgentRuntime, readByokModelId, readByokProviderId, RUNTIME_BYOK } from '../src/lib/byok';
-import { abortByokTurn, runByokCompletion } from './byok/runner';
-import { DEFAULT_MODEL_ID, formatModelLabel, readLastMessages, readToastEnabled, toSdkModel, type CatalogModel } from '../src/lib/modelOptions';
-import { maybeNotifyChatDone } from './notify';
-import { parseMcpJson, mergeMcpServers, mcpJsonFromServers, type McpServers } from '../src/lib/mcpConfig';
-import { buildHostSystemPrompt } from '../src/lib/promptHost';
-import { labelsFromUnknown, mergeUsed } from '../src/lib/usedHoldings';
-import { hostMcpExtras } from './hostMcp';
-import { runWithTrace, traceEnd, traceLlm, traceStart, traceTool } from './trace/write';
-import { continuePrompt, MAX_AUTO_CONTINUE, shouldResumeTurn } from '../src/lib/autoContinue';
-import { applyTodoCallToList, parseNumberedTasks, todoCallFromDelta, type TodoCall, type TodoItem } from '../src/lib/todos';
-import { absorbConnectorMcp, connectorMcpServers } from './connectors';
+import * as db from './db.ts';
+import { restoreFlattenedMarkdown } from '../src/lib/markdown.ts';
+import { finalizeAssistantBody, packAssistantBody, unpackAssistantBody } from '../src/lib/assistantBody.ts';
+import { addUsage, type ByokInputBreak, type TokenUsage } from '../src/lib/usage.ts';
+import { resolveAgentSoul } from '../src/lib/soul.ts';
+import { getApiKey, getByokProvider, getEnvMap } from './secrets.ts';
+import { BYOK_MCP_HINT, pickByokModelId, readAgentRuntime, readByokModelId, readByokProviderId, RUNTIME_BYOK } from '../src/lib/byok.ts';
+import { abortByokTurn, runByokCompletion } from './byok/runner.ts';
+import { DEFAULT_MODEL_ID, formatModelLabel, readLastMessages, readToastEnabled, toSdkModel, type CatalogModel } from '../src/lib/modelOptions.ts';
+import { maybeNotifyChatDone } from './notify.ts';
+import { parseMcpJson, mergeMcpServers, mcpJsonFromServers, type McpServers } from '../src/lib/mcpConfig.ts';
+import { buildHostSystemPrompt } from '../src/lib/promptHost.ts';
+import { labelsFromUnknown, mergeUsed } from '../src/lib/usedHoldings.ts';
+import { hostMcpExtras } from './hostMcp.ts';
+import { runWithTrace, traceEnd, traceLlm, traceStart, traceTool } from './trace/write.ts';
+import { continuePrompt, MAX_AUTO_CONTINUE, shouldResumeTurn } from '../src/lib/autoContinue.ts';
+import { applyTodoCallToList, parseNumberedTasks, todoCallFromDelta, type TodoCall, type TodoItem } from '../src/lib/todos.ts';
+import { absorbConnectorMcp, connectorMcpServers } from './connectors.ts';
 
 export function broadcastUi(channel: string, payload: unknown, preferred?: BrowserWindow | null): void {
   const seen = new Set<number>();
@@ -181,7 +181,15 @@ export function cleanupLegacyControlPlaneFiles(): void {
   }
 }
 
-async function loadCursorSdk(): Promise<typeof import('@cursor/sdk')> {
+type CursorSdk = typeof import('@cursor/sdk');
+let cursorSdkLoader: (() => Promise<CursorSdk>) | null = null;
+
+export function setCursorSdkLoader(fn: (() => Promise<CursorSdk>) | null): void {
+  cursorSdkLoader = fn;
+}
+
+async function loadCursorSdk(): Promise<CursorSdk> {
+  if (cursorSdkLoader) return cursorSdkLoader();
   return import('@cursor/sdk');
 }
 
@@ -777,6 +785,8 @@ export type TurnExtras = {
   noAutoContinue?: boolean;
   /** Ignore registered augmenters (a runner must not get owner tools). */
   noAugment?: boolean;
+  /** Tests only. Production stays false: this account rejects Agent.create({ systemPrompt }). */
+  sdkCustomSystemPrompt?: boolean;
 };
 
 export type TurnAugmenterCtx = { userText: string; source?: string };
@@ -1002,7 +1012,7 @@ async function runAgentTurnInner(opts: {
   let policyBlocked = false;
   let systemPromptRejected = false;
   // This Cursor account rejects Agent.create({ systemPrompt }). Host text goes in the user turn.
-  let customSystemPrompt = false;
+  let customSystemPrompt = extras?.sdkCustomSystemPrompt === true;
   let lastActivity = Date.now();
   const wfRunId =
     extras?.meta && typeof extras.meta === 'object'
@@ -1010,6 +1020,54 @@ async function runAgentTurnInner(opts: {
       : '';
   const modelLabel =
     runtime === RUNTIME_BYOK ? readByokModelId(agent.config) : formatModelLabel(agent.model, agent.config);
+  const sdkToolTraces: Array<{
+    name: string;
+    arguments?: unknown;
+    ok: boolean | null;
+    status: string;
+    ms: number;
+    error?: string;
+  }> = [];
+  const sdkToolStarted = new Map<string, { name: string; args: unknown; t0: number }>();
+  const recordSdkTool = (update: unknown) => {
+    if (!update || typeof update !== 'object') return;
+    const u = update as {
+      type?: string;
+      callId?: string;
+      toolCall?: { type?: string; args?: unknown; result?: { status?: string; error?: unknown } };
+    };
+    const callId = String(u.callId || '');
+    const toolCall = u.toolCall;
+    if (u.type === 'tool-call-started') {
+      sdkToolStarted.set(callId || `anon-${sdkToolStarted.size}`, {
+        name: String(toolCall?.type || 'tool'),
+        args: toolCall?.args,
+        t0: Date.now(),
+      });
+      return;
+    }
+    if (u.type !== 'tool-call-completed') return;
+    const started = callId ? sdkToolStarted.get(callId) : undefined;
+    if (callId) sdkToolStarted.delete(callId);
+    const name = String(toolCall?.type || started?.name || 'tool');
+    const result = toolCall?.result;
+    let ok: boolean | null = null;
+    let error: string | undefined;
+    if (result && typeof result === 'object' && result.status === 'error') {
+      ok = false;
+      error = result.error == null ? 'error' : typeof result.error === 'string' ? result.error : errorText(result.error);
+    } else if (result && typeof result === 'object' && result.status === 'success') {
+      ok = true;
+    }
+    sdkToolTraces.push({
+      name,
+      arguments: toolCall?.args ?? started?.args,
+      ok,
+      status: ok === true ? 'ok' : ok === false ? 'fail' : 'unknown',
+      ms: Math.max(0, Date.now() - (started?.t0 ?? Date.now())),
+      ...(error ? { error } : {}),
+    });
+  };
   return await runWithTrace(
     {
       agentId: opts.agentId,
@@ -1096,7 +1154,15 @@ async function runAgentTurnInner(opts: {
       db.updateAgent(opts.agentId, { lastSnippet: assembled.slice(0, 120) });
       emit('chat:stream-error', { agentId: opts.agentId, messageId: assistantMessageId, error: assembled });
     } else {
-    let handle = await getHandle(agent, apiKey, cwd, undefined, extraDirs, extras?.extraMcp, mcpForTurn);
+    let handle = await getHandle(
+      agent,
+      apiKey,
+      cwd,
+      customSystemPrompt ? hostSystemPrompt : undefined,
+      extraDirs,
+      extras?.extraMcp,
+      mcpForTurn
+    );
 
     const sendOnce = async (h: CursorAgent) => {
       let turnText = '';
@@ -1223,6 +1289,7 @@ async function runAgentTurnInner(opts: {
       }) => {
         lastActivity = Date.now();
         const update = delta.update ?? delta;
+        recordSdkTool(update);
         if (update.type === 'usage' && (update.usage || delta.usage)) {
           usage = addUsage(usage, update.usage || delta.usage);
         }
@@ -1384,7 +1451,13 @@ async function runAgentTurnInner(opts: {
         ]);
         if (raced.kind === 'stop' || stopRequested.has(opts.agentId)) {
           try {
-            await Promise.race([run.cancel(), new Promise<void>((r) => setTimeout(r, 10_000))]);
+            await Promise.race([
+              run.cancel(),
+              new Promise<void>((r) => {
+                const t = setTimeout(r, 10_000);
+                t.unref?.();
+              }),
+            ]);
           } catch {
             /* ignore */
           }
@@ -1443,8 +1516,12 @@ async function runAgentTurnInner(opts: {
           }
           // Never persist partial reasoning as if it were a valid response.
           assembled = `Error: ${friendlyAgentError(msg)}`;
-        }
-        if (assembled && !published) publishDone();
+          lastPersist = Date.now();
+          db.updateMessageContent(assistantMessageId, assembled);
+          db.updateAgent(opts.agentId, { lastSnippet: assembled.slice(0, 120) });
+          db.patchMessageMeta(assistantMessageId, { ...(usage ? { usage } : {}), used });
+          published = true;
+        } else if (assembled && !published) publishDone();
       } finally {
         clearInterval(watchdog);
         activeRuns.delete(opts.agentId);
@@ -1580,7 +1657,7 @@ async function runAgentTurnInner(opts: {
         tokens_in: billed?.inputTokens || 0,
         tokens_out: billed?.outputTokens || 0,
       });
-      for (const name of used) traceTool({ name, status: 'ok' });
+      for (const tool of sdkToolTraces) traceTool(tool);
     }
     let endStatus = 'DONE';
     if (wasStopped) endStatus = 'STOPPED';

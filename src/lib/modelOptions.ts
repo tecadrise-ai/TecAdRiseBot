@@ -1,5 +1,5 @@
-import { mcpFingerprint } from './mcpConfig';
-import { readAgentRuntime, readByokModelId, readByokProviderId } from './byok';
+import { mcpFingerprint } from './mcpConfig.ts';
+import { readAgentRuntime, readByokModelId, readByokProviderId } from './byok.ts';
 
 export type ModelParam = { id: string; value: string };
 

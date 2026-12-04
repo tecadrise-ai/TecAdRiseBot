@@ -26,6 +26,7 @@ const child = spawn(
   process.execPath,
   [
     '--experimental-strip-types',
+    '--experimental-test-module-mocks',
     '--no-warnings',
     '--test',
     '--test-reporter=./tests/unity-tests/reporter.mjs',

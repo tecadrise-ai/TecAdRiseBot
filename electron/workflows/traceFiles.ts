@@ -1,14 +1,14 @@
 import path from 'node:path';
 import { app } from 'electron';
-import type { WorkflowRun } from '../../src/lib/workflow/types';
+import type { WorkflowRun } from '../../src/lib/workflow/types.ts';
 import {
   clearWorkflowTraceLive,
   noteWorkflowTurn as noteAt,
   syncWorkflowTrace as syncAt,
   workflowTraceDir as dirAt,
-} from '../../src/lib/workflow/syncTrace';
-import { pruneWorkflowTraces as pruneAt, setTraceSecretsFn, setTraceUserDataFn } from '../trace/write';
-import * as secrets from '../secrets';
+} from '../../src/lib/workflow/syncTrace.ts';
+import { pruneWorkflowTraces as pruneAt, setTraceSecretsFn, setTraceUserDataFn } from '../trace/write.ts';
+import * as secrets from '../secrets.ts';
 
 function userData(): string {
   return app.getPath('userData');

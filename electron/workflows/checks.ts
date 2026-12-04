@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { exec, execFile } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
-import type { CheckDef, CheckResult } from '../../src/lib/workflow/types';
+import type { CheckDef, CheckResult } from '../../src/lib/workflow/types.ts';
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const REGEX_TIMEOUT_MS = 2000;

@@ -1,7 +1,7 @@
-import * as db from '../db';
-import { normalizeDefinition, normalizeSettings } from '../../src/lib/workflow/definition';
-import type { Workflow, WorkflowDefinition, WorkflowRun, WorkflowSettings } from '../../src/lib/workflow/types';
-import { ACTIVE_RUN_STATES } from '../../src/lib/workflow/types';
+import * as db from '../db.ts';
+import { normalizeDefinition, normalizeSettings } from '../../src/lib/workflow/definition.ts';
+import type { Workflow, WorkflowDefinition, WorkflowRun, WorkflowSettings } from '../../src/lib/workflow/types.ts';
+import { ACTIVE_RUN_STATES } from '../../src/lib/workflow/types.ts';
 
 function parse<T>(raw: unknown, fallback: T): T {
   try {

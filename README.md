@@ -209,8 +209,9 @@ TecAdRiseBot/
 │   └── preload.ts         # window.tecapi bridge
 ├── src/                   # React UI (components, hooks, lib, styles)
 ├── defaults/              # bundled skills and MCP config
-├── docs/                  # API docs, release notes, screenshots
-├── scripts/               # release and icon scripts
+├── CHANGELOG.md           # user-facing release notes
+├── docs/                  # API docs and screenshots
+├── scripts/               # icon helpers
 ├── tests/                 # test notes
 ├── SYSTEM.md              # default system prompt for every agent
 ├── MEMORY.md              # default memory instructions
@@ -226,7 +227,7 @@ TecAdRiseBot/
 | `npm run build` | Type-check and production build |
 | `npm run dist` | Windows NSIS installer and unpacked app in `release\` |
 
-Release steps (version bump, git tag must match the installer) are in [docs/RELEASE.md](docs/RELEASE.md).
+Public downloads are on the [product page](https://tecadrise.ai/products/tecadrisebot). User-facing notes: [CHANGELOG.md](CHANGELOG.md). Contributors: bump `package.json` `version`, add a **CHANGELOG** section, tag `vX.Y.Z` on that commit, and `npm run dist` for a local installer. GitHub tags are the source of truth for source; the hosted Setup.exe is published from a private machine.
 
 ## Screenshots
 

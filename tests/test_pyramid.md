@@ -3,15 +3,15 @@
 Goal: catch host bugs cheaply, then prove agents and tools behave, then lock down secrets and auth, then use a real window and real traces. Most tests stay at the bottom. Paid model runs stay at the top and stay few.
 
 ```
-          6. LLM evals     real model, traces → cases, slow, rare
-         5. Load           not built
+          6. LLM evals     sample, label, binary checks; live model last
+         5. Load           HTTP soak + parallel fake BYOK
         4. E2E             real window, only flows that break in UI
        3. Security         canaries, tokens, path jail, local HTTP
       2. Integration       fake BYOK + fake SDK + workflow pump, no live LLM
      1. Unit               node:test, fake clocks, no Electron window
 ```
 
-`npm test` runs layers 1–3 (`tests/unity-tests/`, `tests/integration/`, `tests/security/`). Layer 4 is `npm run test:e2e` (needs a Vite build and opens a window). Layer 5 is `npm run test:load`. Layer 6 step 1 is `npm run evals:sample` / `evals:count` (no model, no score).
+`npm test` runs layers 1–3 (`tests/unity-tests/`, `tests/integration/`, `tests/security/`). Layer 4 is `npm run test:e2e` (needs a Vite build and opens a window). Layer 5 is `npm run test:load`. Layer 6 is `npm run evals:sample` / `evals:count` / `evals:run` / `evals:agree` (not `npm test`). All five test layers: `tests\run_all_tests.bat`.
 
 ---
 
@@ -98,7 +98,7 @@ Goal: catch host bugs cheaply, then prove agents and tools behave, then lock dow
 
 **Today (step 1):** `tests/evals/sample_traces.mjs` writes `tests/evals/labels/sample_<stamp>.csv` (pass_fail / failure_note empty). `tests/evals/count_failures.mjs` prints labeled/pass/fail and a tag table. Labels and logs are gitignored (real chat text). No eval, judge prompt, or score in this step.
 
-**How:** `npm run evals:sample` and `npm run evals:count -- <csv>`. Not part of `npm test`. Sampler unit tests live in `tests/unity-tests/evalsTools.test.ts`.
+**How:** `npm run evals:sample`, `evals:count`, `evals:run`, `evals:agree`. Not part of `npm test` or `tests\run_all_tests.bat`. Unit tests: `evalsTools.test.ts`, `evalsChecks.test.ts`. Labels and logs are gitignored.
 
 **Rule:** A case is a JSONL (or TSV) row with input, expected tools or `done_when`, and a label. Harvest from a failure; do not invent 200 cases up front. Deterministic checks first; an LLM judge only when a check cannot be written.
 

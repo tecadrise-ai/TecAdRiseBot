@@ -212,7 +212,8 @@ TecAdRiseBot/
 ├── CHANGELOG.md           # user-facing release notes
 ├── docs/                  # API docs and screenshots
 ├── scripts/               # icon helpers
-├── tests/                 # test notes
+├── tests/                 # pyramid: unit, integration, security, e2e, load, evals
+├── tests/test_pyramid.md  # how the six layers are run
 ├── SYSTEM.md              # default system prompt for every agent
 ├── MEMORY.md              # default memory instructions
 └── ARCHITECTURE.md        # architecture sent to agents every turn
@@ -223,11 +224,30 @@ TecAdRiseBot/
 | Command | What it does |
 |---|---|
 | `npm run dev` | Electron + Vite with hot reload |
-| `npm test` | Unit tests (Node test runner) |
+| `npm test` | Layers 1–3: unit, integration, security |
+| `npm run test:e2e` | Layer 4: Playwright against the built Electron app |
+| `npm run test:load` | Layer 5: local HTTP soak and parallel fake BYOK turns |
+| `npm run evals:sample` | Layer 6: sample chat/workflow rows for labeling |
+| `npm run evals:count` | Layer 6: count labeled failure tags |
+| `npm run evals:run` | Layer 6: run binary eval checks on a labeled CSV |
+| `npm run evals:agree` | Layer 6: agreement of checks vs human labels |
 | `npm run build` | Type-check and production build |
 | `npm run dist` | Windows NSIS installer and unpacked app in `release\` |
 
-Public downloads are on the [product page](https://tecadrise.ai/products/tecadrisebot). User-facing notes: [CHANGELOG.md](CHANGELOG.md). Contributors: bump `package.json` `version`, add a **CHANGELOG** section, tag `vX.Y.Z` on that commit, and `npm run dist` for a local installer. GitHub tags are the source of truth for source; the hosted Setup.exe is published from a private machine.
+**Test pyramid** (most tests at the bottom; paid model runs last and few):
+
+```
+          6. LLM evals     sample, label, binary checks; live model last
+         5. Load           HTTP soak + parallel fake BYOK
+        4. E2E             real window, only flows that break in UI
+       3. Security         canaries, tokens, path jail, local HTTP
+      2. Integration       fake BYOK + fake SDK + workflow pump
+     1. Unit               node:test, fake clocks, no Electron window
+```
+
+Run every layer from Windows: `tests\run_all_tests.bat` (unit, integration, security, e2e, load). Evals are not in that bat; they need labeled CSVs and stay off `npm test`. Details: [tests/test_pyramid.md](tests/test_pyramid.md).
+
+Public downloads are on the [product page](https://tecadrise.ai/products/tecadrisebot). User-facing notes: [CHANGELOG.md](CHANGELOG.md). Contributors: bump `package.json` `version`, add a **CHANGELOG** section, sync this README (badge and features) and the GitHub About description/topics, tag `vX.Y.Z` on that commit, and `npm run dist` for a local installer. GitHub tags are the source of truth for source; the hosted Setup.exe is published from a private machine.
 
 ## Screenshots
 

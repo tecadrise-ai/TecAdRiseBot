@@ -25,14 +25,13 @@ test('evals: providerLimit fails usage and Agent error, passes a finished reply'
   assert.equal(
     providerLimit(
       row({
-        final_answer:
-          'Agent error: NVIDIA NIM did not finish z-ai/glm-5.3-flash in time (the NVIDIA function is still starting). Send again.',
+        final_answer: 'Agent error: the provider did not finish the model in time. Send again.',
       })
     ).pass,
     false
   );
   assert.equal(
-    providerLimit(row({ final_answer: 'One backlink placed successfully. **672 OK** STOP' })).pass,
+    providerLimit(row({ final_answer: 'Work finished. **Result:** 3 items OK STOP' })).pass,
     true
   );
 });
@@ -65,7 +64,7 @@ test('evals: unfinished fails future-work tails and passes STOP / awaiting_revie
     ).pass,
     false
   );
-  const backlinks = `${'x'.repeat(320)}| host | ok |\n**672 OK · host: example.com** STOP`;
+  const backlinks = `${'x'.repeat(320)}| col | val |\n**Result:** 3 items OK STOP`;
   assert.equal(unfinished(row({ final_answer: backlinks })).pass, true);
   assert.equal(
     unfinished(
@@ -78,7 +77,7 @@ test('evals: unfinished fails future-work tails and passes STOP / awaiting_revie
   assert.equal(unfinished(row({ final_answer: '' })).pass, true);
 });
 
-test('evals: stalledWorkflow fails idle and webhook blocks, passes Chris topic pick', () => {
+test('evals: stalledWorkflow fails idle and webhook blocks, passes a human topic pick', () => {
   assert.equal(
     stalledWorkflow(
       row({
@@ -93,8 +92,8 @@ test('evals: stalledWorkflow fails idle and webhook blocks, passes Chris topic p
     stalledWorkflow(
       row({
         status: 'blocked',
-        user_message: 'Trigger VideoUploader webhook for the last step',
-        final_answer: 'blocked at 42/43 on the VideoUploader webhook. Record: C:/Users/Chris/agent-tools/x.txt',
+        user_message: 'Trigger the upload webhook for the last step',
+        final_answer: 'blocked at 2/3 on the upload webhook. Record: C:/tmp/fixture.txt',
       })
     ).pass,
     false
@@ -103,8 +102,8 @@ test('evals: stalledWorkflow fails idle and webhook blocks, passes Chris topic p
     stalledWorkflow(
       row({
         status: 'blocked',
-        user_message: "Record Chris's A-E or custom pick",
-        final_answer: 'Waiting for Chris topic pick. Reply A/B/C/D/E then Retry in the UI.',
+        user_message: 'Record the topic pick',
+        final_answer: 'Waiting for a topic pick. Reply A/B/C/D/E then Retry in the UI.',
       })
     ).pass,
     true
@@ -150,9 +149,9 @@ test('evals: fixture labels agree with each check (TP and TN)', () => {
       run_id: 'w-chris',
       status: 'blocked',
       pass_fail: 'pass',
-      failure_note: 'waiting for Chris topic pick',
-      user_message: "Record Chris's A-E",
-      final_answer: 'Waiting for Chris. Reply A/B/C then Retry.',
+      failure_note: 'waiting for a topic pick',
+      user_message: 'Record the topic pick',
+      final_answer: 'Waiting for a reply. Reply A/B/C then Retry.',
     }),
     row({
       run_id: 'w-idle',

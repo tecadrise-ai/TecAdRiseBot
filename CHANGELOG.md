@@ -2,7 +2,7 @@
 
 User-facing changes for TecAdRiseBot, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers follow `package.json` / git tags `vX.Y.Z`.
 
-Internal deploy steps stay on this machine (`docs/RELEASE.md`, `scripts/publish-release.py`). They are not part of this file.
+Internal deploy steps stay on this machine in the gitignored `release/` folder. They are not part of this file.
 
 ## [Unreleased]
 

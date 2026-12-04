@@ -232,7 +232,7 @@ TecAdRiseBot/
 | `npm run evals:run` | Layer 6: run binary eval checks on a labeled CSV |
 | `npm run evals:agree` | Layer 6: agreement of checks vs human labels |
 | `npm run build` | Type-check and production build |
-| `npm run dist` | Windows NSIS installer and unpacked app in `release\` |
+| `npm run dist` | Windows NSIS installer and unpacked app in `release/dist` |
 
 **Test pyramid** (most tests at the bottom; paid model runs last and few):
 

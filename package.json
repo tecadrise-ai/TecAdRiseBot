@@ -61,7 +61,7 @@
     "appId": "com.tecadrise.bot",
     "productName": "TecAdRiseBot",
     "directories": {
-      "output": "release"
+      "output": "release/dist"
     },
     "files": [
       "dist/**/*",

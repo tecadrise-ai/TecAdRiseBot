@@ -13,7 +13,7 @@ set "LOG=%LOGDIR%\unity-tests_%STAMP%.log"
 set "XML=%LOGDIR%\unity-tests_%STAMP%.xml"
 echo Writing %LOG%
 echo Writing %XML%
-powershell -NoProfile -ExecutionPolicy Bypass -Command "npm test 2>&1 | Tee-Object -FilePath $env:LOG; if ($null -eq $LASTEXITCODE) { exit 0 }; exit $LASTEXITCODE"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "npm run test:unit 2>&1 | Tee-Object -FilePath $env:LOG; if ($null -eq $LASTEXITCODE) { exit 0 }; exit $LASTEXITCODE"
 set "ERR=%ERRORLEVEL%"
 
 powershell -NoProfile -Command "foreach ($pat in @('unity-tests_*.log','unity-tests_*.xml')) { Get-ChildItem -Path $env:LOGDIR -Filter $pat -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -Skip 30 | Remove-Item -Force }"

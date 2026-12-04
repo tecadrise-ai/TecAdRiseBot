@@ -95,7 +95,9 @@ export function formatByokFetchError(providerName: string, e: unknown): string {
 export function rateLimitWaitMs(res: Response | undefined, body: string, now = Date.now()): number {
   const retryAfter = res?.headers.get('retry-after')?.trim() || '';
   if (/^\d+$/.test(retryAfter)) {
-    return Math.min(65_000, Math.max(2_000, Number(retryAfter) * 1000));
+    const sec = Number(retryAfter);
+    if (sec === 0) return 0;
+    return Math.min(65_000, Math.max(2_000, sec * 1000));
   }
   const headerReset = Number(res?.headers.get('x-ratelimit-reset') || '');
   let reset = Number.isFinite(headerReset) && headerReset > now ? headerReset : 0;
@@ -116,7 +118,7 @@ export function rateLimitWaitMs(res: Response | undefined, body: string, now = D
 }
 
 export function isByokRetryable(e: unknown, status?: number): boolean {
-  if (status === 504 || status === 502 || status === 429) return true;
+  if (status === 504 || status === 502 || status === 500 || status === 429) return true;
   const msg = `${e instanceof Error ? e.message : String(e)} ${
     e && typeof e === 'object' && 'cause' in e ? String((e as { cause?: { message?: string; code?: string } }).cause?.message || (e as { cause?: { code?: string } }).cause?.code || '') : ''
   }`;

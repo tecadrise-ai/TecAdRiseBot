@@ -1,8 +1,8 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import type { McpServerEntry, McpServers } from '../../src/lib/mcpConfig';
-import { MCP_PROTOCOL_VERSION } from '../../src/lib/workflow/mcpProtocol';
-import { MCP_CALL, MCP_SEARCH, resolveBridgedTool, searchBridgedTools } from '../../src/lib/byokToolSearch';
-import { timedTool, traceHeaders } from '../trace/write';
+import type { McpServerEntry, McpServers } from '../../src/lib/mcpConfig.ts';
+import { MCP_PROTOCOL_VERSION } from '../../src/lib/workflow/mcpProtocol.ts';
+import { MCP_CALL, MCP_SEARCH, resolveBridgedTool, searchBridgedTools } from '../../src/lib/byokToolSearch.ts';
+import { timedTool, traceHeaders } from '../../src/lib/trace/runtime.ts';
 
 const HTTP_CONNECT_MS = 12_000;
 /** npx GitHub MCP often needs a cold start; 4s skipped it and BYOK had no connector tools. */
@@ -35,7 +35,8 @@ function openaiName(server: string, tool: string): string {
 
 function timeout(ms: number, label: string): Promise<never> {
   return new Promise((_, reject) => {
-    setTimeout(() => reject(new Error(label)), ms);
+    const t = setTimeout(() => reject(new Error(label)), ms);
+    t.unref();
   });
 }
 
@@ -260,6 +261,21 @@ function metaTools(catalog: BridgedTool[]): BridgedTool[] {
   ];
 }
 
+function toolErrorMessage(result: unknown): string {
+  if (!result || typeof result !== 'object') return 'MCP tool failed';
+  const o = result as { isError?: boolean; content?: Array<{ text?: string }>; error?: { message?: string } };
+  const text = o.content?.map((c) => c.text).filter(Boolean).join('\n') || o.error?.message || '';
+  return text || 'MCP tool failed';
+}
+
+function unwrapToolResult(result: unknown): string {
+  if (typeof result === 'string') return result;
+  if (result && typeof result === 'object' && (result as { isError?: boolean }).isError) {
+    throw new Error(toolErrorMessage(result));
+  }
+  return JSON.stringify(result);
+}
+
 function asArgs(raw: unknown): Record<string, unknown> {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>;
   if (typeof raw === 'string' && raw.trim()) {
@@ -309,7 +325,7 @@ export async function openMcpBridge(servers: McpServers | undefined): Promise<{
         const innerArgs = asArgs(args.arguments ?? args.args);
         return timedTool(inner.openaiName || inner.name, innerArgs, async () => {
           const result = await sess.call('tools/call', { name: inner.name, arguments: innerArgs });
-          return typeof result === 'string' ? result : JSON.stringify(result);
+          return unwrapToolResult(result);
         });
       }
       const hit = resolveBridgedTool(catalog, name);
@@ -318,7 +334,7 @@ export async function openMcpBridge(servers: McpServers | undefined): Promise<{
       if (!sess) return JSON.stringify({ error: `MCP ${hit.server} is down` });
       return timedTool(hit.openaiName || name, args, async () => {
         const result = await sess.call('tools/call', { name: hit.name, arguments: args });
-        return typeof result === 'string' ? result : JSON.stringify(result);
+        return unwrapToolResult(result);
       });
     },
     close: () => {

@@ -1,12 +1,24 @@
-import { packAssistantBody } from '../../src/lib/assistantBody';
-import { addUsage, measureByokInput, type ByokInputBreak, type TokenUsage } from '../../src/lib/usage';
-import { labelsFromByokCall, mergeUsed } from '../../src/lib/usedHoldings';
-import { byokUsesStream, normalizeBaseUrl, pickByokModelId } from '../../src/lib/byok';
-import { getByokProvider } from '../secrets';
-import { openMcpBridge, type BridgedTool } from './mcpBridge';
-import { byokPost, formatByokFetchError, isByokRetryable, rateLimitWaitMs } from './http';
-import { traceLlm } from '../trace/write';
-import type { McpServers } from '../../src/lib/mcpConfig';
+import { packAssistantBody } from '../../src/lib/assistantBody.ts';
+import { addUsage, measureByokInput, type ByokInputBreak, type TokenUsage } from '../../src/lib/usage.ts';
+import { labelsFromByokCall, mergeUsed } from '../../src/lib/usedHoldings.ts';
+import { byokUsesStream, normalizeBaseUrl, pickByokModelId } from '../../src/lib/byok.ts';
+import { openMcpBridge, type BridgedTool } from './mcpBridge.ts';
+import { byokPost, formatByokFetchError, isByokRetryable, rateLimitWaitMs } from './http.ts';
+import { traceLlm } from '../../src/lib/trace/runtime.ts';
+import type { McpServers } from '../../src/lib/mcpConfig.ts';
+
+export type ByokProvider = {
+  id: string;
+  name: string;
+  baseUrl: string;
+  apiKey: string;
+  models?: string;
+};
+
+async function lookupProvider(id: string): Promise<ByokProvider | null> {
+  const { getByokProvider } = await import('../secrets');
+  return getByokProvider(id);
+}
 
 const TOOL_RESULT_CHARS = 24_000;
 const FETCH_MS = 90_000;
@@ -241,6 +253,8 @@ function parseJsonCompletion(raw: string): {
 export async function runByokCompletion(opts: {
   agentId: string;
   providerId: string;
+  /** Test/seam: skip secrets.bin. Production omits this and loads the provider by id. */
+  provider?: ByokProvider | null;
   modelId?: string;
   system: string;
   user: string;
@@ -256,7 +270,7 @@ export async function runByokCompletion(opts: {
   inputBreak?: ByokInputBreak;
   stalled?: boolean;
 }> {
-  const provider = getByokProvider(opts.providerId);
+  const provider = opts.provider !== undefined ? opts.provider : await lookupProvider(opts.providerId);
   if (!provider?.apiKey) {
     return {
       text: '',

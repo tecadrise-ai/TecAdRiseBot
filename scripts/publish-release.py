@@ -6,12 +6,12 @@ GitHub must already match the exe:
   - package.json version == vX.Y.Z tag at HEAD
   - origin/master and origin tag pushed before upload
 
-Does not store VPS passwords in this repo. Login is TECADRISE_VPS_* env
-or the same assignments as website2026/python/commit_and_deploy_vps.py.
+Does not store VPS passwords or hosts in this repo. Set TECADRISE_VPS_HOST,
+TECADRISE_VPS_USER, and TECADRISE_VPS_KEY (or TECADRISE_VPS_PASSWORD).
 
 Usage (from the TecAdRiseBot repo):
   python scripts/publish-release.py
-  python scripts/publish-release.py --skip-build --exe "C:/TecAdRise/tecadrise-bot-release/TecAdRiseBot Setup 0.1.2.exe"
+  python scripts/publish-release.py --skip-build --exe "<path-to-Setup.exe>"
 """
 from __future__ import annotations
 
@@ -20,7 +20,6 @@ import hashlib
 import io
 import json
 import os
-import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -33,7 +32,6 @@ NGINX_SNIPPET = "/etc/nginx/snippets/tecadrisebot-downloads.conf"
 NGINX_SITE = "/etc/nginx/sites-available/tecadrise"
 PUBLIC_BASE = "https://tecadrise.ai/downloads/tecadrisebot"
 GITHUB = "https://github.com/tecadrise-ai/TecAdRiseBot"
-WEBSITE_DEPLOY = Path(r"C:\TecAdRise\website2026\python\commit_and_deploy_vps.py")
 
 
 def die(msg: str, code: int = 1) -> None:
@@ -48,19 +46,18 @@ def git(*args: str, check: bool = True) -> str:
     return (r.stdout or "").strip()
 
 
-def load_vps() -> tuple[str, str, str]:
-    host = os.environ.get("TECADRISE_VPS_HOST", "173.212.247.44")
-    user = os.environ.get("TECADRISE_VPS_USER", "root")
-    pw = os.environ.get("TECADRISE_VPS_PASSWORD", "")
-    if pw:
-        return host, user, pw
-    if not WEBSITE_DEPLOY.is_file():
-        die("Set TECADRISE_VPS_PASSWORD or keep website2026/python/commit_and_deploy_vps.py on this PC")
-    text = WEBSITE_DEPLOY.read_text(encoding="utf-8", errors="replace")
-    def grab(name: str, default: str = "") -> str:
-        m = re.search(rf'^{name}\s*=\s*["\'](.+)["\']', text, re.M)
-        return m.group(1) if m else default
-    return grab("VPS_HOST", host), grab("VPS_USER", user), grab("VPS_PW")
+def load_vps() -> tuple[str, str, str, str]:
+    host = (os.environ.get("TECADRISE_VPS_HOST") or "").strip()
+    user = (os.environ.get("TECADRISE_VPS_USER") or "").strip()
+    key = (os.environ.get("TECADRISE_VPS_KEY") or "").strip()
+    pw = (os.environ.get("TECADRISE_VPS_PASSWORD") or "").strip()
+    if not host:
+        die("Set TECADRISE_VPS_HOST")
+    if not user:
+        die("Set TECADRISE_VPS_USER")
+    if not key and not pw:
+        die("Set TECADRISE_VPS_KEY (path to an SSH private key) or TECADRISE_VPS_PASSWORD")
+    return host, user, key, pw
 
 
 def sha256_file(path: Path) -> str:
@@ -76,12 +73,17 @@ def connect():
         import paramiko
     except ImportError:
         die("pip install paramiko")
-    host, user, pw = load_vps()
-    if not pw:
-        die("VPS password missing")
+    host, user, key, pw = load_vps()
     client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    client.connect(host, username=user, password=pw, timeout=30)
+    client.load_system_host_keys()
+    known = Path.home() / ".ssh" / "known_hosts"
+    if known.is_file():
+        client.load_host_keys(str(known))
+    client.set_missing_host_key_policy(paramiko.RejectPolicy())
+    if key:
+        client.connect(host, username=user, key_filename=key, timeout=30)
+    else:
+        client.connect(host, username=user, password=pw, timeout=30)
     return client
 
 

@@ -11,6 +11,8 @@ release/
 *.db-journal
 *.log
 tests/unity-tests/logs/
+tests/integration/logs/
+tests/coding_todo.md
 .DS_Store
 Thumbs.db
 *.local

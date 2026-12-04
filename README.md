@@ -225,7 +225,6 @@ TecAdRiseBot/
 | `npm test` | Unit tests (Node test runner) |
 | `npm run build` | Type-check and production build |
 | `npm run dist` | Windows NSIS installer and unpacked app in `release\` |
-| `python scripts/publish-release.py` | Tag, build, SHA-256 and upload the installer |
 
 Release steps (version bump, git tag must match the installer) are in [docs/RELEASE.md](docs/RELEASE.md).
 

@@ -191,7 +191,9 @@ function createWindow() {
     console.error('[renderer]', event.message);
   });
   const devUrl = VITE_DEV_SERVER_URL || 'http://localhost:5173/';
-  const useDevUi = Boolean(process.defaultApp) || Boolean(VITE_DEV_SERVER_URL);
+  // Unpackaged `electron dist-electron/main.js` sets defaultApp. E2E and profile
+  // instances must load the built UI, not the Vite dev server.
+  const useDevUi = Boolean(VITE_DEV_SERVER_URL) || (Boolean(process.defaultApp) && !profile);
   if (useDevUi) {
     mainWindow.loadURL(devUrl);
   } else {

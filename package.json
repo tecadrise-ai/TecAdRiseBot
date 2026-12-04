@@ -15,6 +15,7 @@
     "test": "node tests/unity-tests/run.mjs",
     "test:unit": "node tests/unity-tests/run.mjs tests/unity-tests/*.test.ts",
     "test:integration": "node tests/unity-tests/run.mjs tests/integration/*.test.ts",
+    "test:security": "node tests/unity-tests/run.mjs tests/security/*.test.ts",
     "publish-release": "python scripts/publish-release.py",
     "postinstall": "electron-builder install-app-deps || true",
     "stamp-icon": "node scripts/stamp-dev-icon.mjs",

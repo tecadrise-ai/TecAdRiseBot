@@ -3,9 +3,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { exec } from 'node:child_process';
-import * as db from './db';
-import * as secrets from './secrets';
-import { listConnectors } from './connectors';
+import * as db from './db.ts';
+import * as secrets from './secrets.ts';
+import { listConnectors } from './connectors.ts';
 import {
   handleMcpMessage,
   S,
@@ -13,8 +13,8 @@ import {
   type JsonRpcMessage,
   type JsonRpcReply,
   type McpTool,
-} from '../src/lib/workflow/mcpProtocol';
-import type { McpServers } from '../src/lib/mcpConfig';
+} from '../src/lib/workflow/mcpProtocol.ts';
+import type { McpServers } from '../src/lib/mcpConfig.ts';
 
 export const HOST_MCP_NAME = 'tecadrise-host';
 
@@ -111,11 +111,57 @@ function runWorkspaceShell(cwd: string, command: string): Promise<{
   });
 }
 
-function resolveInWorkspace(agentId: string, rel: string): string | null {
+function deepestExisting(p: string): string {
+  let cur = p;
+  while (!fs.existsSync(cur)) {
+    const parent = path.dirname(cur);
+    if (parent === cur) return cur;
+    cur = parent;
+  }
+  return cur;
+}
+
+function underRoot(rootReal: string, candidate: string): boolean {
+  const root = path.resolve(rootReal);
+  const abs = path.resolve(candidate);
+  if (process.platform === 'win32') {
+    const r = root.toLowerCase();
+    const a = abs.toLowerCase();
+    return a === r || a.startsWith(r + path.sep.toLowerCase());
+  }
+  return abs === root || abs.startsWith(root + path.sep);
+}
+
+/** Resolve a workspace-relative path. Rejects absolute, UNC, drive-letter, and junction escapes. */
+export function resolveInWorkspace(agentId: string, rel: string): string | null {
   const root = workspaceRoot(agentId);
-  const abs = path.resolve(root, String(rel || '.').replace(/^[/\\]+/, ''));
-  if (abs !== root && !abs.startsWith(root + path.sep)) return null;
-  return abs;
+  try {
+    fs.mkdirSync(root, { recursive: true });
+  } catch {
+    return null;
+  }
+  let rootReal: string;
+  try {
+    rootReal = fs.realpathSync(root);
+  } catch {
+    return null;
+  }
+  const trimmed = String(rel ?? '').trim() || '.';
+  if (trimmed !== '.' && (path.isAbsolute(trimmed) || /^[a-zA-Z]:[\\/]/.test(trimmed) || trimmed.startsWith('\\\\') || trimmed.startsWith('//'))) {
+    return null;
+  }
+  const abs = path.resolve(rootReal, trimmed === '.' ? '.' : trimmed);
+  if (!underRoot(rootReal, abs)) return null;
+  const existing = deepestExisting(abs);
+  try {
+    const realExisting = fs.realpathSync(existing);
+    const rest = path.relative(existing, abs);
+    const resolved = rest && rest !== '.' ? path.resolve(realExisting, rest) : realExisting;
+    if (!underRoot(rootReal, resolved) || !underRoot(rootReal, realExisting)) return null;
+    return resolved;
+  } catch {
+    return null;
+  }
 }
 
 function tools(fromAgentId: string): McpTool[] {

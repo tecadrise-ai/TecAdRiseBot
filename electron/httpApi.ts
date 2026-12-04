@@ -1,12 +1,12 @@
 import http from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { URL } from 'node:url';
-import * as cp from './controlPlane';
-import * as workflows from './workflows/service';
-import { handleHostMcp } from './hostMcp';
-import { handleZohoMcp } from './zohoMail';
-import { handleFalMcp, handleGithubMcp } from './connectors';
-import { runWithTrace, scopeFromHeaders } from './trace/write';
+import * as cp from './controlPlane.ts';
+import * as workflows from './workflows/service.ts';
+import { handleHostMcp } from './hostMcp.ts';
+import { handleZohoMcp } from './zohoMail.ts';
+import { handleFalMcp, handleGithubMcp } from './connectors.ts';
+import { runWithTrace, scopeFromHeaders } from './trace/write.ts';
 
 let server: http.Server | null = null;
 let boundPort = 0;

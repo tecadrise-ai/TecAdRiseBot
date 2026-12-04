@@ -38,6 +38,8 @@ import { workflowRunsDir } from './workflows/traceFiles';
 import { configureHostMcp } from './hostMcp';
 import { handleChatImages, registerChatImageScheme } from './chatImages';
 import { cheapDefaultConfig, shouldRecreateSdkAgent } from '../src/lib/modelOptions';
+import { openInDefaultBrowser as openAllowedExternal } from '../src/lib/openExternal';
+import { MAIN_WINDOW_WEB_PREFERENCES } from '../src/lib/windowPrefs';
 import { APP_USER_MODEL_ID, APP_DISPLAY_NAME, appIconPath, ensureWindowsToastIdentity } from './notify';
 import { fetchLatestRelease } from './appUpdate';
 
@@ -114,9 +116,10 @@ function isInternalAppUrl(url: string): boolean {
   }
 }
 
-function openInDefaultBrowser(url: string): void {
-  if (!/^https?:\/\//i.test(url) && !/^mailto:/i.test(url)) return;
-  void shell.openExternal(url);
+export function openInDefaultBrowser(url: string): void {
+  openAllowedExternal(url, (u) => {
+    void shell.openExternal(u);
+  });
 }
 
 function loadAppIcon() {
@@ -140,9 +143,7 @@ function createWindow() {
     ...(hasIcon ? { icon: iconPath } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: false,
+      ...MAIN_WINDOW_WEB_PREFERENCES,
     },
   });
   if (hasIcon) {

@@ -6,6 +6,7 @@ import { openMcpBridge, type BridgedTool } from './mcpBridge.ts';
 import { byokPost, formatByokFetchError, isByokRetryable, rateLimitWaitMs } from './http.ts';
 import { traceLlm } from '../../src/lib/trace/runtime.ts';
 import type { McpServers } from '../../src/lib/mcpConfig.ts';
+import { getByokProvider } from '../secrets.ts';
 
 export type ByokProvider = {
   id: string;
@@ -15,8 +16,7 @@ export type ByokProvider = {
   models?: string;
 };
 
-async function lookupProvider(id: string): Promise<ByokProvider | null> {
-  const { getByokProvider } = await import('../secrets');
+function lookupProvider(id: string): ByokProvider | null {
   return getByokProvider(id);
 }
 
@@ -270,7 +270,7 @@ export async function runByokCompletion(opts: {
   inputBreak?: ByokInputBreak;
   stalled?: boolean;
 }> {
-  const provider = opts.provider !== undefined ? opts.provider : await lookupProvider(opts.providerId);
+  const provider = opts.provider !== undefined ? opts.provider : lookupProvider(opts.providerId);
   if (!provider?.apiKey) {
     return {
       text: '',

@@ -1,13 +1,24 @@
-import { after, test } from 'node:test';
+import { after, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runByokCompletion } from '../../electron/byok/runner.ts';
 import { dateFolder } from '../../src/lib/workflow/trace.ts';
 import { runWithTrace, traceEnd, traceStart } from '../../src/lib/trace/runtime.ts';
 import { startFakeLlm, textReply, toolCallReply, type FakeLlmStep } from './fakes/fakeLlm.ts';
 import { startFakeMcp } from './fakes/fakeMcp.ts';
+
+const electron = {
+  app: { getPath: () => os.tmpdir(), isPackaged: false, setAppUserModelId() {} },
+  safeStorage: {
+    isEncryptionAvailable: () => false,
+    encryptString: (s: string) => Buffer.from(s),
+    decryptString: (b: Buffer) => Buffer.from(b).toString('utf8'),
+  },
+};
+mock.module('electron', { namedExports: electron, defaultExport: electron });
+
+const { runByokCompletion } = await import('../../electron/byok/runner.ts');
 
 const closers: Array<() => Promise<void>> = [];
 const dirs: string[] = [];

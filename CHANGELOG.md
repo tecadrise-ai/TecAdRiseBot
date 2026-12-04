@@ -6,7 +6,21 @@ Internal deploy steps stay on this machine in the gitignored `release/` folder. 
 
 ## [Unreleased]
 
-Work on `master` after **0.1.7** that is not in a tagged installer yet.
+## [0.1.8] — 2026-12-04
+
+### Added
+
+- JSONL traces for chat turns and step workflows (redacted, 30-day retention)
+- Contributor test pyramid: unit, integration, security, Electron E2E, load, and eval sampling/checks
+
+### Changed
+
+- Workflow skip only when the step is skippable
+- README no longer carries an unofficial Grok/xAI disclaimer
+
+### Security
+
+- `secrets.bin` is not written in plaintext if OS encryption is unavailable
 
 ## [0.1.7] — 2026-12-03
 
@@ -51,7 +65,8 @@ Keys stay in `secrets.bin`.
 - Settings → Updates checks tecadrise.ai for a newer installer
 - Publish only when the git tag matches the exe
 
-[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.8...HEAD
+[0.1.8]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.8
 [0.1.7]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.7
 [0.1.6]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.6
 [0.1.5]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.5

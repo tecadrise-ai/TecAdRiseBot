@@ -1,9 +1,9 @@
 import { BrowserWindow } from 'electron';
 import crypto from 'node:crypto';
 import { v4 as uuid } from 'uuid';
-import * as db from '../db';
-import * as store from './store';
-import { runChecks } from './checks';
+import * as db from '../db.ts';
+import * as store from './store.ts';
+import { runChecks } from './checks.ts';
 import {
   OWNER_MCP_NAME,
   RUNNER_MCP_NAME,
@@ -11,18 +11,18 @@ import {
   ownerFixPrompt,
   ownerReviewPrompt,
   runnerKickoff,
-} from './prompts';
-import * as engine from '../../src/lib/workflow/engine';
-import { handleMcpMessage, MAP, S, STR, type JsonRpcMessage, type JsonRpcReply, type McpTool } from '../../src/lib/workflow/mcpProtocol';
-import type { RoleOverride, Workflow, WorkflowRun } from '../../src/lib/workflow/types';
-import { ownerRoleOverride } from '../../src/lib/workflow/definition';
-import { baseModelId, formatModelLabel, readEffort, readModelMode } from '../../src/lib/modelOptions';
-import { byokRoleFromConfig } from '../../src/lib/byok';
-import { isRunActive } from '../../src/lib/workflow/types';
-import { isAgentBusy, runAgentTurn, setTurnAugmenter, type TurnExtras } from '../agentRunner';
-import { parseMessageUsage } from '../../src/lib/usage';
-import { parseUsed } from '../../src/lib/usedHoldings';
-import { configureTraceHost, noteWorkflowTurn, pruneWorkflowTraces, syncWorkflowTrace } from './traceFiles';
+} from './prompts.ts';
+import * as engine from '../../src/lib/workflow/engine.ts';
+import { handleMcpMessage, MAP, S, STR, type JsonRpcMessage, type JsonRpcReply, type McpTool } from '../../src/lib/workflow/mcpProtocol.ts';
+import type { RoleOverride, Workflow, WorkflowRun } from '../../src/lib/workflow/types.ts';
+import { ownerRoleOverride } from '../../src/lib/workflow/definition.ts';
+import { baseModelId, formatModelLabel, readEffort, readModelMode } from '../../src/lib/modelOptions.ts';
+import { byokRoleFromConfig } from '../../src/lib/byok.ts';
+import { isRunActive } from '../../src/lib/workflow/types.ts';
+import { isAgentBusy, runAgentTurn, setTurnAugmenter, type TurnExtras } from '../agentRunner.ts';
+import { parseMessageUsage } from '../../src/lib/usage.ts';
+import { parseUsed } from '../../src/lib/usedHoldings.ts';
+import { configureTraceHost, noteWorkflowTurn, pruneWorkflowTraces, syncWorkflowTrace } from './traceFiles.ts';
 
 /** Owner fix turns allowed per run before a human must step in. */
 const MAX_FIXES_PER_RUN = 3;
@@ -564,6 +564,7 @@ export function humanAction(runId: string, action: 'retry' | 'skip' | 'abort'): 
     else if (action === 'skip') {
       const def = run.definition.steps[run.currentIndex];
       if (!def) throw new Error('Run has no open step');
+      if (!def.skippable) throw new Error('This step is not skippable.');
       const t = engine.applySkip(run, def.id, 'Skipped by user', now, true);
       if (t.envelope.error) throw new Error(t.envelope.error.message);
       next = t.run;

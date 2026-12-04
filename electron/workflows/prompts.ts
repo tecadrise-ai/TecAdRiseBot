@@ -1,5 +1,5 @@
-import type { RunnerEnvelope } from '../../src/lib/workflow/engine';
-import type { WorkflowRun } from '../../src/lib/workflow/types';
+import type { RunnerEnvelope } from '../../src/lib/workflow/engine.ts';
+import type { WorkflowRun } from '../../src/lib/workflow/types.ts';
 
 export const RUNNER_MCP_NAME = 'tecadrise-steps';
 export const OWNER_MCP_NAME = 'tecadrise-workflows';

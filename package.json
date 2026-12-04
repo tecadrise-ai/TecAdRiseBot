@@ -17,6 +17,7 @@
     "test:integration": "node tests/unity-tests/run.mjs tests/integration/*.test.ts",
     "test:security": "node tests/unity-tests/run.mjs tests/security/*.test.ts",
     "test:e2e": "vite build && node tests/unity-tests/run.mjs tests/e2e/*.test.ts",
+    "test:load": "node tests/unity-tests/run.mjs tests/load/*.test.ts",
     "publish-release": "python scripts/publish-release.py",
     "postinstall": "electron-builder install-app-deps || true",
     "stamp-icon": "node scripts/stamp-dev-icon.mjs",

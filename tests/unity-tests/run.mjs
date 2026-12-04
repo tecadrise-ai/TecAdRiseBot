@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SUITES = ['unity-tests', 'integration', 'security'];
-const LOG_KINDS = [...SUITES, 'e2e'];
+const LOG_KINDS = [...SUITES, 'e2e', 'load'];
 const extra = process.argv.slice(2);
 
 function stampNow() {
@@ -63,7 +63,7 @@ function runSuite(kind, globs, stamp) {
         `--test-reporter-destination=${xml}`,
         ...globs,
       ],
-      { cwd: root, stdio: 'inherit' }
+      { cwd: root, stdio: 'inherit', env: { ...process.env, UNITY_TEST_STAMP: stamp } }
     );
     child.on('exit', (code, signal) => {
       prune(logs, kind);

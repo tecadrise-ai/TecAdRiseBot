@@ -11,7 +11,7 @@ Goal: catch host bugs cheaply, then prove agents and tools behave, then lock dow
      1. Unit               node:test, fake clocks, no Electron window
 ```
 
-`npm test` runs layers 1–3 (`tests/unity-tests/`, `tests/integration/`, `tests/security/`). Layer 4 is `npm run test:e2e` (needs a Vite build and opens a window). Layers 5–6 are not built yet.
+`npm test` runs layers 1–3 (`tests/unity-tests/`, `tests/integration/`, `tests/security/`). Layer 4 is `npm run test:e2e` (needs a Vite build and opens a window). Layer 5 is `npm run test:load`. Layer 6 is not built yet.
 
 ---
 
@@ -84,9 +84,11 @@ Goal: catch host bugs cheaply, then prove agents and tools behave, then lock dow
 
 ## 5. Load
 
-**What:** A short soak of the workflow pump and HTTP control plane under many idle/active runs, still with fakes, no live LLM.
+**What:** A short soak of the local HTTP control plane and parallel fake BYOK turns. Standard library only (`node:http`, `performance.now()`, `Promise.all`). No autocannon, k6, live model, or network beyond `127.0.0.1`.
 
-*Not built yet.*
+**Today:** `tests/load/load.test.ts` — 200 GETs `/api/settings` at 20 concurrent (p95 < 200 ms); 10 parallel fake BYOK turns with unique answers and complete traces. Metrics: `tests/load/logs/load_<stamp>_metrics.json`.
+
+**How:** `npm run test:load` or `tests/load/run_load_tests.bat`. Not part of `npm test`.
 
 ---
 
@@ -128,6 +130,6 @@ Same rules on every line: `trace_schema_version`, redact secrets, cap fields, 30
 2. Layer 2 integration — in tree (fake BYOK, fake SDK, workflow pump).
 3. Layer 3 security — in tree (`tests/security/`).
 4. Layer 4 E2E — in tree (`tests/e2e/`, `npm run test:e2e`, not `npm test`).
-5. Keep `npm test` green on every change.
-6. One eval case taken from a real failing JSONL.
-7. Load only if the pump or HTTP API shows a real bottleneck.
+5. Layer 5 load — in tree (`tests/load/`, `npm run test:load`, not `npm test`).
+6. Keep `npm test` green on every change.
+7. One eval case taken from a real failing JSONL.

@@ -11,7 +11,7 @@ Goal: catch host bugs cheaply, then prove agents and tools behave, then lock dow
      1. Unit               node:test, fake clocks, no Electron window
 ```
 
-`npm test` runs layers 1–3 (`tests/unity-tests/`, `tests/integration/`, `tests/security/`). Layers 4–6 are added when the layer below is stable, not all at once.
+`npm test` runs layers 1–3 (`tests/unity-tests/`, `tests/integration/`, `tests/security/`). Layer 4 is `npm run test:e2e` (needs a Vite build and opens a window). Layers 5–6 are not built yet.
 
 ---
 
@@ -72,11 +72,13 @@ Goal: catch host bugs cheaply, then prove agents and tools behave, then lock dow
 
 ## 4. E2E
 
-**What:** A few Playwright (or equivalent) paths against `npm run dev`: send chat, open Settings → Computer, start a tiny step workflow.
+**What:** Playwright `_electron` launches the **built** app (`dist-electron/main.js`) with `TECADRISE_PROFILE=e2e` so data stays in `%APPDATA%\TecAdRiseBot-e2e`. No live model.
 
-**Rule:** Only what unit, integration, and security cannot see (layout, IPC, “Open traces folder”). One digit of tests, not a catalogue of clicks.
+**Today:** `tests/e2e/app.test.ts` — three tests: window title, create/rename agent `E2E Demo` in the sidebar, Settings → API Keys saves a canary then shows it masked (raw `sk-` / `hf_` never in the page).
 
-*Not built yet.*
+**How:** `npm run test:e2e` or `tests/e2e/run_e2e_tests.bat`. Not part of `npm test`.
+
+**Rule:** Only what unit, integration, and security cannot see (layout, IPC, a real window). One digit of tests, not a catalogue of clicks.
 
 ---
 
@@ -125,7 +127,7 @@ Same rules on every line: `trace_schema_version`, redact secrets, cap fields, 30
 1. Layer 1 unit tests — in tree (`tests/unity-tests/`).
 2. Layer 2 integration — in tree (fake BYOK, fake SDK, workflow pump).
 3. Layer 3 security — in tree (`tests/security/`).
-4. Keep `npm test` green on every change.
-5. One eval case taken from a real failing JSONL.
-6. A handful of E2E tests only after 4–5 are useful.
+4. Layer 4 E2E — in tree (`tests/e2e/`, `npm run test:e2e`, not `npm test`).
+5. Keep `npm test` green on every change.
+6. One eval case taken from a real failing JSONL.
 7. Load only if the pump or HTTP API shows a real bottleneck.

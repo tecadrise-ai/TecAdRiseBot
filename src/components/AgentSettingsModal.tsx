@@ -354,7 +354,7 @@ export function AgentSettingsModal({ open, agent, initialTab = 'general', onClos
             <>
               <label className="field">
                 <span>Name</span>
-                <input value={name} onChange={(e) => setName(e.target.value)} />
+                <input data-testid="agent-name-input" value={name} onChange={(e) => setName(e.target.value)} />
               </label>
               <div className="field">
                 <span>Badge color</span>

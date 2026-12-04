@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SUITES = ['unity-tests', 'integration', 'security'];
+const LOG_KINDS = [...SUITES, 'e2e'];
 const extra = process.argv.slice(2);
 
 function stampNow() {
@@ -16,7 +17,7 @@ function stampNow() {
 // Every run writes into tests/<suite>/logs. A full run (no args) runs each suite in turn.
 function suiteOf(globs) {
   if (process.env.TEST_LOG_KIND) return process.env.TEST_LOG_KIND;
-  const hit = SUITES.find((s) => globs.every((g) => String(g).replace(/\\/g, '/').includes(`tests/${s}/`)));
+  const hit = LOG_KINDS.find((s) => globs.every((g) => String(g).replace(/\\/g, '/').includes(`tests/${s}/`)));
   return hit || 'unity-tests';
 }
 
@@ -24,6 +25,14 @@ function prune(logs, kind, keep = 30) {
   for (const ext of ['.log', '.xml']) {
     fs.readdirSync(logs)
       .filter((f) => f.startsWith(`${kind}_`) && f.endsWith(ext))
+      .map((f) => ({ f, t: fs.statSync(path.join(logs, f)).mtimeMs }))
+      .sort((a, b) => b.t - a.t)
+      .slice(keep)
+      .forEach(({ f }) => fs.rmSync(path.join(logs, f), { force: true }));
+  }
+  if (kind === 'e2e') {
+    fs.readdirSync(logs)
+      .filter((f) => f.endsWith('.png'))
       .map((f) => ({ f, t: fs.statSync(path.join(logs, f)).mtimeMs }))
       .sort((a, b) => b.t - a.t)
       .slice(keep)

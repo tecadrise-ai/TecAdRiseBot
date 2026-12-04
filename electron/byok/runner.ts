@@ -5,6 +5,7 @@ import { byokUsesStream, normalizeBaseUrl, pickByokModelId } from '../../src/lib
 import { getByokProvider } from '../secrets';
 import { openMcpBridge, type BridgedTool } from './mcpBridge';
 import { byokPost, formatByokFetchError, isByokRetryable, rateLimitWaitMs } from './http';
+import { traceLlm } from '../trace/write';
 import type { McpServers } from '../../src/lib/mcpConfig';
 
 const TOOL_RESULT_CHARS = 24_000;
@@ -421,6 +422,12 @@ export async function runByokCompletion(opts: {
       if (parsed.error) return done({ text: packed() || parsed.content, usage, error: parsed.error });
       const part = usageFrom(parsed.usage);
       if (part && (part.inputTokens || part.outputTokens)) usage = addUsage(usage, part);
+      traceLlm({
+        model,
+        tokens_in: part?.inputTokens || 0,
+        tokens_out: part?.outputTokens || 0,
+        has_tools: parsed.tools.some((t) => t.name),
+      });
       thinking = appendThink(thinking, parsed.reasoning);
       answer = parsed.content;
       emit();

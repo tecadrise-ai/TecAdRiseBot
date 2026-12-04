@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveBridgedTool, searchBridgedTools, type SearchableTool } from './byokToolSearch.ts';
+import { resolveBridgedTool, searchBridgedTools, type SearchableTool } from '../../src/lib/byokToolSearch.ts';
 
 const tools: SearchableTool[] = [
   {

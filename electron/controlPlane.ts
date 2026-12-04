@@ -6,6 +6,7 @@ import { listModels as sdkListModels, runAgentTurn, isAgentBusy, cancelAgentRun,
 import { unpackAssistantBody } from '../src/lib/assistantBody';
 import { formatModelLabel, cheapDefaultConfig, shouldRecreateSdkAgent } from '../src/lib/modelOptions';
 import { startFromRoutine } from './workflows/service';
+import { workflowRunsDir } from './workflows/traceFiles';
 import { listConnectors } from './connectors';
 
 export const DEFAULT_API_PORT = 8787;
@@ -348,6 +349,7 @@ export function getPublicSettings() {
     userDataPath: app.getPath('userData'),
     memoryPath: db.ensureMemoryDir(),
     skillsPath: db.ensureSkillsDir(),
+    workflowRunsPath: workflowRunsDir(),
     version: app.getVersion(),
     platform: process.platform,
     apiPort: listenPort,

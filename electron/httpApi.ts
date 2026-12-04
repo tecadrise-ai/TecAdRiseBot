@@ -6,6 +6,7 @@ import * as workflows from './workflows/service';
 import { handleHostMcp } from './hostMcp';
 import { handleZohoMcp } from './zohoMail';
 import { handleFalMcp, handleGithubMcp } from './connectors';
+import { runWithTrace, scopeFromHeaders } from './trace/write';
 
 let server: http.Server | null = null;
 let boundPort = 0;
@@ -124,15 +125,18 @@ async function handleMcpRoute(req: IncomingMessage, res: ServerResponse, method:
     send(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
     return;
   }
-  const out = zohoToken
-    ? await handleZohoMcp(zohoToken, body)
-    : githubToken
-      ? await handleGithubMcp(githubToken, body)
-      : falToken
-        ? await handleFalMcp(falToken, body)
-        : host
-          ? await handleHostMcp(host.agentId, host.token, body)
-          : await workflows.handleMcp(route!, body);
+  const dispatch = async () =>
+    zohoToken
+      ? handleZohoMcp(zohoToken, body)
+      : githubToken
+        ? handleGithubMcp(githubToken, body)
+        : falToken
+          ? handleFalMcp(falToken, body)
+          : host
+            ? handleHostMcp(host.agentId, host.token, body)
+            : workflows.handleMcp(route!, body);
+  const scope = scopeFromHeaders(req.headers as Record<string, string | string[] | undefined>);
+  const out = await (scope ? runWithTrace(scope, dispatch) : dispatch());
   if (!out) {
     notFound(res);
     return;

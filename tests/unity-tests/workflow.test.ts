@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeDefinition, DefinitionError } from './definition.ts';
+import { normalizeDefinition, DefinitionError } from '../../src/lib/workflow/definition.ts';
 import {
   applyAbort,
   applyBlock,
@@ -12,9 +12,9 @@ import {
   applyVerdict,
   createRun,
   runnerView,
-} from './engine.ts';
-import { handleMcpMessage } from './mcpProtocol.ts';
-import type { CheckResult } from './types.ts';
+} from '../../src/lib/workflow/engine.ts';
+import { handleMcpMessage } from '../../src/lib/workflow/mcpProtocol.ts';
+import type { CheckResult } from '../../src/lib/workflow/types.ts';
 
 const PASS: CheckResult[] = [{ type: 'file_exists', ok: true, detail: 'ok' }];
 const FAIL: CheckResult[] = [{ type: 'file_exists', ok: false, detail: 'missing a.txt' }];

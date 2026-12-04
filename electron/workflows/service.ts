@@ -20,6 +20,9 @@ import { baseModelId, formatModelLabel, readEffort, readModelMode } from '../../
 import { byokRoleFromConfig } from '../../src/lib/byok';
 import { isRunActive } from '../../src/lib/workflow/types';
 import { isAgentBusy, runAgentTurn, setTurnAugmenter, type TurnExtras } from '../agentRunner';
+import { parseMessageUsage } from '../../src/lib/usage';
+import { parseUsed } from '../../src/lib/usedHoldings';
+import { configureTraceHost, noteWorkflowTurn, pruneWorkflowTraces, syncWorkflowTrace } from './traceFiles';
 
 /** Owner fix turns allowed per run before a human must step in. */
 const MAX_FIXES_PER_RUN = 3;
@@ -45,6 +48,12 @@ export function configureWorkflows(opts: { getBaseUrl: () => string; getWindow: 
   // Every agent is the owner of its own workflows. The owner tools only touch workflows and runs owned by the
   // calling agent, so a runner can never edit the workflow it runs.
   setTurnAugmenter((agent) => ownerMcpOnly(agent.id));
+  configureTraceHost();
+  try {
+    pruneWorkflowTraces();
+  } catch {
+    /* ignore */
+  }
 }
 
 function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
@@ -98,7 +107,9 @@ function broadcast(run: WorkflowRun): void {
 }
 
 function commit(run: WorkflowRun): WorkflowRun {
+  const prev = store.getRun(run.id);
   store.saveRun(run);
+  syncWorkflowTrace(prev, run);
   if (run.state === 'done' || run.state === 'aborted') store.pruneFinishedRuns(run.workflowId);
   // Outcomes a human acts on must survive a hard kill, not wait for the debounced save.
   if (run.state === 'done' || run.state === 'aborted' || run.state === 'blocked') db.flushPersist();
@@ -693,6 +704,14 @@ async function runTurn(run: WorkflowRun, role: 'runner' | 'review' | 'fix', wf: 
   try {
     const res = await runAgentTurn({ agentId, userText, win: getWindow(), source: 'routine', extras });
     stopped = !!res.stopped;
+    const msg = db.getMessage(res.assistantMessageId);
+    const usage = parseMessageUsage(msg?.meta ?? null);
+    noteWorkflowTurn(run.id, {
+      model: extras.modelOverride?.byokModelId || extras.modelOverride?.model || db.getAgent(agentId)?.model,
+      inputTokens: usage?.inputTokens,
+      outputTokens: usage?.outputTokens,
+      used: parseUsed(msg?.meta),
+    });
   } catch (e) {
     console.error('[TecAdRiseBot] workflow turn failed', run.id, role, e);
   }

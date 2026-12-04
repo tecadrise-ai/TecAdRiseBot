@@ -10,6 +10,7 @@ release/
 *.db
 *.db-journal
 *.log
+tests/unity-tests/logs/
 .DS_Store
 Thumbs.db
 *.local

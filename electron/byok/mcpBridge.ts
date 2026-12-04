@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { McpServerEntry, McpServers } from '../../src/lib/mcpConfig';
 import { MCP_PROTOCOL_VERSION } from '../../src/lib/workflow/mcpProtocol';
 import { MCP_CALL, MCP_SEARCH, resolveBridgedTool, searchBridgedTools } from '../../src/lib/byokToolSearch';
+import { timedTool, traceHeaders } from '../trace/write';
 
 const HTTP_CONNECT_MS = 12_000;
 /** npx GitHub MCP often needs a cold start; 4s skipped it and BYOK had no connector tools. */
@@ -50,6 +51,7 @@ async function httpCall(
     'Content-Type': 'application/json',
     Accept: 'application/json, text/event-stream',
     ...(entry.headers || {}),
+    ...traceHeaders(),
   };
   const res = await fetch(url, {
     method: 'POST',
@@ -295,22 +297,29 @@ export async function openMcpBridge(servers: McpServers | undefined): Promise<{
     tools: catalog.length ? metaTools(catalog) : [],
     callTool: async (name, args) => {
       if (name === MCP_SEARCH) {
-        return JSON.stringify(searchBridgedTools(catalog, String(args.query || args.q || '')));
+        return timedTool(MCP_SEARCH, args, async () =>
+          JSON.stringify(searchBridgedTools(catalog, String(args.query || args.q || '')))
+        );
       }
       if (name === MCP_CALL) {
         const inner = resolveBridgedTool(catalog, String(args.name || args.tool || ''));
         if (!inner) return JSON.stringify({ error: `unknown tool ${String(args.name || '')}. Call mcp_search first.` });
         const sess = sessions.find((s) => s.server === inner.server);
         if (!sess) return JSON.stringify({ error: `MCP ${inner.server} is down` });
-        const result = await sess.call('tools/call', { name: inner.name, arguments: asArgs(args.arguments ?? args.args) });
-        return typeof result === 'string' ? result : JSON.stringify(result);
+        const innerArgs = asArgs(args.arguments ?? args.args);
+        return timedTool(inner.openaiName || inner.name, innerArgs, async () => {
+          const result = await sess.call('tools/call', { name: inner.name, arguments: innerArgs });
+          return typeof result === 'string' ? result : JSON.stringify(result);
+        });
       }
       const hit = resolveBridgedTool(catalog, name);
       if (!hit) return JSON.stringify({ error: `unknown tool ${name}` });
       const sess = sessions.find((s) => s.server === hit.server);
       if (!sess) return JSON.stringify({ error: `MCP ${hit.server} is down` });
-      const result = await sess.call('tools/call', { name: hit.name, arguments: args });
-      return typeof result === 'string' ? result : JSON.stringify(result);
+      return timedTool(hit.openaiName || name, args, async () => {
+        const result = await sess.call('tools/call', { name: hit.name, arguments: args });
+        return typeof result === 'string' ? result : JSON.stringify(result);
+      });
     },
     close: () => {
       for (const s of sessions) s.close();

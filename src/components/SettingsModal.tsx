@@ -2076,6 +2076,18 @@ export function SettingsModal({ open, initialTab, highlightConnector, onClose, s
                     Shared by all agents. One subfolder per skill, with SKILL.md inside. Catalog is injected every turn so &quot;use seo skill&quot; maps to that folder.
                   </span>
                 </label>
+                <label className="field">
+                  <span>Workflow traces</span>
+                  <code className="path">
+                    {settings?.workflowRunsPath ||
+                      (settings?.userDataPath
+                        ? `${settings.userDataPath}\\workspaces\\<agentId>\\trace`
+                        : '')}
+                  </code>
+                  <span className="hint">
+                    JSONL for this agent: workspaces\&lt;agent id&gt;\trace\&lt;date&gt;\&lt;id&gt;\run.jsonl (workflow run id or chat message id). Same folder as the workspace.
+                  </span>
+                </label>
                 <div className="row">
                 <button
                   type="button"
@@ -2106,6 +2118,16 @@ export function SettingsModal({ open, initialTab, highlightConnector, onClose, s
                     }}
                   >
                     Open skills folder
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      const base = settings?.userDataPath;
+                      if (base) void window.tecapi.app.openPath(`${base}\\workspaces`);
+                    }}
+                  >
+                    Open traces folder
                   </button>
                 </div>
               </section>

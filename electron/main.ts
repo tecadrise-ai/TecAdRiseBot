@@ -34,6 +34,7 @@ import { startScheduler, stopScheduler } from './scheduler';
 import { startHttpApi, stopHttpApi, getHttpApiInfo } from './httpApi';
 import { configureControlPlane, getBaseUrl, sendInterbot } from './controlPlane';
 import * as workflows from './workflows/service';
+import { workflowRunsDir } from './workflows/traceFiles';
 import { configureHostMcp } from './hostMcp';
 import { handleChatImages, registerChatImageScheme } from './chatImages';
 import { cheapDefaultConfig, shouldRecreateSdkAgent } from '../src/lib/modelOptions';
@@ -330,6 +331,7 @@ function registerIpc() {
       userDataPath: app.getPath('userData'),
       memoryPath: db.ensureMemoryDir(),
       skillsPath: db.ensureSkillsDir(),
+      workflowRunsPath: workflowRunsDir(),
       version: app.getVersion(),
       platform: process.platform,
       missedGraceMinutes: db.getMissedGraceMinutes(),

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareSemver, parseLatestRelease, statusFor } from './appUpdate.ts';
+import { compareSemver, parseLatestRelease, statusFor } from '../../src/lib/appUpdate.ts';
 
 describe('compareSemver', () => {
   it('orders dotted versions', () => {

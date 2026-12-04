@@ -5,7 +5,7 @@ import {
   fmtByokInputBreak,
   measureByokInput,
   parseByokInputBreak,
-} from './usage.ts';
+} from '../../src/lib/usage.ts';
 
 describe('estimateTokens', () => {
   it('uses char/4', () => {

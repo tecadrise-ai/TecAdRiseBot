@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildHostSystemPrompt } from './promptHost.ts';
+import { buildHostSystemPrompt } from '../../src/lib/promptHost.ts';
 
 describe('buildHostSystemPrompt', () => {
   it('names the agent, workspace, and Soul without curl or secret values', () => {

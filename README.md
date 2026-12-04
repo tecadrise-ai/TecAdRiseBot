@@ -1,116 +1,151 @@
-# TecAdRiseBot
+<h1 align="center">TecAdRiseBot</h1>
 
-Free open-source **Grok Bot alternative** for Windows. Local multi-agent desktop (Electron + React + TypeScript) on the [Cursor TypeScript SDK](https://cursor.com/docs/sdk/typescript) or **BYOK** (your OpenAI-compatible key: Hugging Face, OpenRouter, OpenAI, Claude, NVIDIA NIM). Tokens stay in this install’s `secrets.bin`. MIT. Not an official Grok or xAI product.
+<p align="center">
+  <b>A free, open-source, local multi-agent desktop for Windows.</b><br>
+  Step workflows with a Runner and an Owner reviewer, scheduled routines, shared LLM-wiki memory, MCP and skills.<br>
+  Runs on the <a href="https://cursor.com/docs/sdk/typescript">Cursor TypeScript SDK</a> or on your own OpenAI-compatible key (BYOK).
+</p>
 
-**[Download for Windows (64-bit)](https://tecadrise.ai/products/tecadrisebot)** · [Product page](https://tecadrise.ai/products/tecadrisebot) · [tecadrise.ai](https://tecadrise.ai)
+<p align="center">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
+  <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6">
+  <img alt="Version 0.1.7" src="https://img.shields.io/badge/version-0.1.7-blue">
+  <img alt="Electron + React + TypeScript" src="https://img.shields.io/badge/stack-Electron%20%7C%20React%20%7C%20TypeScript-informational">
+</p>
 
-The published Setup.exe, `latest.json`, and this git tag are the same commit. Settings → Updates checks [latest.json](https://tecadrise.ai/downloads/tecadrisebot/latest.json).
+<p align="center">
+  <a href="https://tecadrise.ai/products/tecadrisebot"><b>Download for Windows (64-bit)</b></a> ·
+  <a href="https://tecadrise.ai/products/tecadrisebot">Product page</a> ·
+  <a href="docs/control-plane.md">Local API docs</a> ·
+  <a href="ARCHITECTURE.md">Architecture</a>
+</p>
 
-## Screenshots
+![Step workflow with Owner review in chat](docs/screenshots/chat-workflow-owner-review.png)
 
-**Step workflows in chat.** The Runner always runs the steps. The Owner reviews and can reject or fix. The bubble footer shows the role and the finish time.
+> Not an official Grok or xAI product. API keys stay in this install's encrypted `secrets.bin` and are never written to the chat database.
 
-![Workflow owner review in chat](docs/screenshots/chat-workflow-owner-review.png)
+---
 
-**Workflow editor.** Table or JSON. Hard checks, owner review, max tries, skippable steps.
+## Table of contents
 
-![Workflow table editor](docs/screenshots/workflow-table-editor.png)
+- [Overview](#overview)
+- [Features](#features)
+- [Architecture](#architecture)
+- [How a step workflow runs](#how-a-step-workflow-runs)
+- [Tech stack](#tech-stack)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [Local HTTP API](#local-http-api)
+- [Project structure](#project-structure)
+- [Development](#development)
+- [Screenshots](#screenshots)
+- [Security](#security)
+- [License](#license)
 
-**Recent runs.** Newest first, with start and finish times, runner model, and step results.
+## Overview
 
-![Workflow recent runs](docs/screenshots/workflow-recent-runs.png)
+TecAdRiseBot runs a team of AI agents on your own PC. Each agent has its own model, role ("Soul"), workspace, MCP servers, skills and routines. Agents can message each other, share long-term memory, and run either free-form tasks or **step workflows**, where a Runner agent does each step, the app runs hard checks, and an Owner agent reviews, rejects or fixes the result before the next step opens.
 
-**Architecture.** Settings diagram of what every agent gets each turn (`SYSTEM.md`, `MEMORY.md`, `ARCHITECTURE.md`, Soul, MCP, chat). Zoom with Ctrl+wheel.
+Everything runs locally: chats in a local database, keys in an encrypted store, and a control API bound to `127.0.0.1` only.
 
-![Architecture diagram](docs/screenshots/architecture-diagram.png)
+## Features
 
-**Workflows map.** Runner works one step, the app runs hard checks, the Owner reviews and fixes.
+**Agents and models**
+- Cursor SDK agents (`Agent.create` / `Agent.resume`, streaming) or per-agent **BYOK** with presets for Hugging Face, OpenRouter, OpenAI, Claude and NVIDIA NIM
+- Model catalog from Cursor with usual/fast choice and effort level
+- Per-agent Soul (sticky instructions), badge color and chat context length (last N lines)
+- Self-aware, self-healing agents: each sees a live snapshot of its own config, peers and routines and may PATCH itself
+- Inter-agent messages, stored on both sides
 
-![Workflows diagram](docs/screenshots/workflows-diagram.png)
+**Workflows and tasks**
+- Step workflows: Runner runs, app hard checks, Owner reviews and fixes, with max tries and skippable steps
+- Workflow editor (table or JSON) and a recent-runs view with per-step results
+- Task-based execution with Force updateTodos for checklist-style work
 
-**Shared memory in chat.** Agents can save lasting facts into the host memory wiki so other agents can reuse them.
+**Memory and context**
+- Long-term wiki-style LLM memory (Obsidian-like `index.md`, `notes/`, `log.md`) shared by all agents
+- One customizable `SYSTEM.md` for every agent; `ARCHITECTURE.md` sent every turn
+- Shared skills folder (`SKILL.md` per skill, catalog injected every turn)
 
-![Chat with shared memory](docs/screenshots/chat-shared-memory.png)
+**Tools and integrations**
+- Common MCP servers for all agents plus per-agent MCP JSON; ships with Playwright (local `npx`) and AgentMail (hosted HTTP)
+- HTTP connectors (GitHub, Zoho, AgentMail and more)
+- Attachments: images to the model, other files to `uploads/`
 
-**Custom system prompt.** One `SYSTEM.md` for every agent. Edit it in Settings. Next turn picks it up.
+**Scheduling and control**
+- Routines: interval, loop, daily, weekly, once or cron, with pause, resume and run-now
+- Local HTTP control plane on `127.0.0.1:8787` for external agents and scripts
+- Windows toast notifications when an agent or step needs your action
 
-![System prompt settings](docs/screenshots/settings-system-prompt.png)
-
-**Common MCP.** Shared servers for all agents. Ships with Playwright (local `npx`) and AgentMail (hosted HTTP). Merge extra JSON per agent.
-
-![Common MCP settings](docs/screenshots/settings-common-mcp.png)
-
-**Usage and billing.** Local token table from saved replies. Cursor still bills the API key. This table is not an invoice.
-
-![Usage and billing](docs/screenshots/settings-usage.png)
-
-**Per-agent setup.** Name, badge color, model, usual/fast, effort, last-N chat lines, and Soul (sticky rules).
-
-![Agent general settings](docs/screenshots/agent-settings-general.png)
-
-**Routines.** Interval, loop, daily, weekly, once, or cron. Optional Force updateTodos for checklist-style work.
-
-![Routine editor](docs/screenshots/agent-settings-routines.png)
-
-**Scheduled chat.** Routines fire while the app is open. Streaming reply, Stop, and sidebar LED while the agent is working.
-
-![Scheduled routine in chat](docs/screenshots/chat-scheduled-routine.png)
-
-Demo video will go here when it is ready.
-
-## Feature list
-
-- Cursor SDK based (`Agent.create` / `Agent.resume`, streaming deltas), or per-agent **BYOK** (OpenAI-compatible chat; keys only in `secrets.bin`)
-- BYOK presets: Hugging Face, OpenRouter, OpenAI, Claude, NVIDIA NIM. HTTP connectors (GitHub, Zoho, AgentMail, …), never npx
-- Fully open source (MIT)
-- Fully controllable and configurable (app, per agent, MCP, skills, prompts)
-- Inter-agent communication (inter-bot messages, both sides stored)
-- External agent control via local HTTP API (`127.0.0.1:8787`)
-- Self-aware and self-healing agents (live snapshot of own config, peers, routines; they may PATCH themselves)
-- Customizable system prompt (`SYSTEM.md`)
-- Long-term wiki-style LLM memory (Obsidian-like `index.md`, `notes/`, `log.md`, `memory-management` skill)
-- LLM model selection (catalog from Cursor, usual/fast, effort)
-- Configurable scheduler for agent routines (loop, interval, daily, weekly, once, cron)
-- Step workflows: Runner always runs, Owner reviews and fixes, app hard checks
-- `ARCHITECTURE.md` sent every turn; zoomable diagrams in Settings
-- Chat bubble footer: Runner/Owner role, finish time, token usage
-- Task-based execution via Force updateTodos
-- Multi-agent sidebar (search, colors, drag reorder, last snippet)
-- Per-agent Soul (sticky instructions)
-- Global MCP plus per-agent MCP JSON
-- Bundled Playwright + AgentMail on first launch (no keys in the repo)
-- Shared skills folder (subfolder + `SKILL.md`, catalog injected every turn)
-- Local workspaces per agent (SDK cwd under App data)
-- Attachments (images to the SDK, other files under `uploads/`)
-- Streaming chat, Stop, session clear
-- Pause / resume / run-now for routines (one agent, one turn at a time)
+**Observability**
+- Chat bubble footer with Runner/Owner role, finish time and token usage
 - Local usage table (tokens per agent)
-- API key in Electron `safeStorage`, not in the chat DB
-- Localhost-only control plane (no auth, bind `127.0.0.1`)
 
-## Bundled defaults
+## Architecture
 
-First launch copies these into App data if missing:
+```mermaid
+flowchart LR
+    UI["React UI<br/>chat, settings, workflow editor"] -- "preload (window.tecapi)" --> Main["Electron main process"]
+    API["Local HTTP API<br/>127.0.0.1:8787"] --> Main
+    Main --> Runner["Agent runner"]
+    Main --> Sched["Scheduler<br/>routines, cron"]
+    Main --> WF["Workflow engine<br/>Runner, checks, Owner"]
+    Runner --> SDK["Cursor SDK"]
+    Runner --> BYOK["BYOK<br/>OpenAI-compatible APIs"]
+    Runner --> MCP["MCP servers<br/>and connectors"]
+    Main --> DB[("sql.js database<br/>chats, agents, runs")]
+    Main --> Sec[("secrets.bin<br/>safeStorage")]
+    Main --> Mem[("Memory wiki<br/>and skills")]
+```
 
-- `SYSTEM.md` and `MEMORY.md` (repo root)
-- `defaults/skills/memory-management/` into App data `skills/` if that skill is not there yet
-- `defaults/mcp-servers.json` as Common MCP only when that setting is empty
+Every agent turn gets the same context: `SYSTEM.md`, `MEMORY.md`, `ARCHITECTURE.md`, its Soul, its MCP tools and the recent chat. The in-app version of this diagram is zoomable (Ctrl + wheel).
 
-Playwright needs Node/`npx` on PATH. AgentMail may open a browser login on first use.
+![Architecture diagram in Settings](docs/screenshots/architecture-diagram.png)
 
-## Requirements
+## How a step workflow runs
 
-- Windows 10 or 11, 64-bit (installer)
-- A Cursor API key ([Dashboard](https://cursor.com/dashboard)) for Cursor SDK agents, **or** a BYOK provider key (Settings → BYOK) for OpenAI-compatible models
-- From source only: Node.js 22.13+, npm 10+
+```mermaid
+flowchart LR
+    S["Step opens"] --> R["Runner_llm<br/>does the step"]
+    R --> C{"Hard checks<br/>(app)"}
+    C -- fail --> R
+    C -- pass --> O{"Owner_llm<br/>review"}
+    O -- reject or fix --> R
+    O -- approve --> N["Next step"]
+```
 
-## Quick start
+A step fails for good only after its max tries; skippable steps can be skipped. The Runner always does the work, and the Owner only reviews and fixes.
+
+![Workflows map](docs/screenshots/workflows-diagram.png)
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Desktop shell | Electron (context isolation, preload bridge) |
+| UI | React 19, TypeScript, Vite |
+| Agent runtime | Cursor TypeScript SDK, or BYOK OpenAI-compatible chat |
+| Storage | sql.js (SQLite in WebAssembly), Electron `safeStorage` for secrets |
+| Scheduling | cron-parser |
+| Rendering | marked + DOMPurify |
+| Packaging | electron-builder (NSIS installer) |
+| Tests | Node built-in test runner (`node --test`) |
+
+## Getting started
+
+### Requirements
+
+- Windows 10 or 11, 64-bit
+- A Cursor API key ([dashboard](https://cursor.com/dashboard)) for Cursor SDK agents, **or** a BYOK provider key
+- From source only: Node.js 22.13+ and npm 10+
+
+### Install
 
 1. [Download the Windows installer](https://tecadrise.ai/downloads/tecadrisebot/TecAdRiseBot-Setup-win64.exe) and run it.
-2. Open Settings → API Keys, paste a Cursor API key, Save. Or Settings → BYOK, add a provider and key, then set the agent Runtime to BYOK.
-3. Pick a model, create an agent, send a message.
+2. Open **Settings → API Keys**, paste a Cursor API key and save. Or open **Settings → BYOK**, add a provider and key, and set the agent's Runtime to BYOK.
+3. Pick a model, create an agent and send a message.
 
-From source (changing the app itself):
+### Run from source
 
 ```powershell
 git clone https://github.com/tecadrise-ai/TecAdRiseBot.git
@@ -119,42 +154,99 @@ npm install
 npm run dev
 ```
 
-## Local API
+## Configuration
 
-- Base: `http://127.0.0.1:8787` (`TECADRISE_API_PORT` to override)
-- Catalog: `GET /api`
-- Docs: [docs/control-plane.md](docs/control-plane.md)
-- Snapshot: `GET /api/agents/<id>/snapshot`
+On first launch the app copies these into App data if they are missing:
+
+| Default | Copied to | When |
+|---|---|---|
+| `SYSTEM.md`, `MEMORY.md` | App data | if missing |
+| `defaults/skills/memory-management/` | App data `skills/` | if that skill is not there yet |
+| `defaults/mcp-servers.json` | Common MCP setting | only when that setting is empty |
+
+Playwright needs Node and `npx` on PATH. AgentMail may open a browser login on first use. Updates are checked against [latest.json](https://tecadrise.ai/downloads/tecadrisebot/latest.json) in **Settings → Updates**; the published installer, `latest.json` and the git tag are the same commit.
+
+## Local HTTP API
+
+Base URL `http://127.0.0.1:8787` (override with `TECADRISE_API_PORT`). Catalog at `GET /api`, full reference in [docs/control-plane.md](docs/control-plane.md).
 
 ```powershell
+# list agents
 curl http://127.0.0.1:8787/api/agents
 
+# read an agent's chat
 curl "http://127.0.0.1:8787/api/agents/<AGENT_ID>/messages?limit=100"
 
+# send a message to an agent
 curl -X POST http://127.0.0.1:8787/api/agents/<AGENT_ID>/messages `
   -H "Content-Type: application/json" `
   -d "{\"text\":\"Status update\"}"
 
+# change an agent's instructions
 curl -X PATCH http://127.0.0.1:8787/api/agents/<AGENT_ID> `
   -H "Content-Type: application/json" `
   -d "{\"instructions\":\"You are a concise ops agent.\"}"
 ```
 
-## Scripts
+An agent's live config snapshot is at `GET /api/agents/<id>/snapshot`.
 
-- `npm run dev` : Electron + Vite
-- `npm run build` : typecheck + production build
-- `npm run dist` : Windows NSIS + unpacked dir (default output `release\`; see [docs/RELEASE.md](docs/RELEASE.md))
-- `python scripts/publish-release.py` : push git tag, build, SHA-256, upload exe to tecadrise.ai
+## Project structure
 
-Windows shipping (version bump, **git tag must match the exe**, installer on the VPS): [docs/RELEASE.md](docs/RELEASE.md). Settings → Updates reads `https://tecadrise.ai/downloads/tecadrisebot/latest.json`.
+```text
+TecAdRiseBot/
+├── electron/              # main process
+│   ├── main.ts            # app entry, windows, IPC
+│   ├── agentRunner.ts     # runs agent turns (Cursor SDK or BYOK)
+│   ├── byok/              # OpenAI-compatible providers
+│   ├── workflows/         # step workflow engine and hard checks
+│   ├── scheduler.ts       # routines and cron
+│   ├── controlPlane.ts    # local HTTP API
+│   ├── hostMcp.ts         # MCP servers
+│   ├── connectors.ts      # HTTP connectors
+│   ├── secrets.ts         # encrypted secrets.bin
+│   ├── db.ts              # sql.js database
+│   ├── notify.ts          # Windows toasts
+│   └── preload.ts         # window.tecapi bridge
+├── src/                   # React UI (components, hooks, lib, styles)
+├── defaults/              # bundled skills and MCP config
+├── docs/                  # API docs, release notes, screenshots
+├── scripts/               # release and icon scripts
+├── tests/                 # test notes
+├── SYSTEM.md              # default system prompt for every agent
+├── MEMORY.md              # default memory instructions
+└── ARCHITECTURE.md        # architecture sent to agents every turn
+```
+
+## Development
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Electron + Vite with hot reload |
+| `npm test` | Unit tests (Node test runner) |
+| `npm run build` | Type-check and production build |
+| `npm run dist` | Windows NSIS installer and unpacked app in `release\` |
+| `python scripts/publish-release.py` | Tag, build, SHA-256 and upload the installer |
+
+Release steps (version bump, git tag must match the installer) are in [docs/RELEASE.md](docs/RELEASE.md).
+
+## Screenshots
+
+| | |
+|---|---|
+| **Workflow editor**<br>![Workflow table editor](docs/screenshots/workflow-table-editor.png) | **Recent runs**<br>![Workflow recent runs](docs/screenshots/workflow-recent-runs.png) |
+| **Shared memory in chat**<br>![Chat with shared memory](docs/screenshots/chat-shared-memory.png) | **Scheduled routine**<br>![Scheduled routine in chat](docs/screenshots/chat-scheduled-routine.png) |
+| **Per-agent settings**<br>![Agent general settings](docs/screenshots/agent-settings-general.png) | **Routines**<br>![Routine editor](docs/screenshots/agent-settings-routines.png) |
+| **Common MCP**<br>![Common MCP settings](docs/screenshots/settings-common-mcp.png) | **System prompt**<br>![System prompt settings](docs/screenshots/settings-system-prompt.png) |
+| **Usage**<br>![Usage and billing](docs/screenshots/settings-usage.png) | |
+
+The usage table is counted locally from saved replies; your provider still bills the key, so it is not an invoice.
 
 ## Security
 
-- `contextIsolation: true`, `nodeIntegration: false`, preload only (`window.tecapi`)
-- API key never written to SQLite
-- Control plane binds `127.0.0.1` only, no auth. Do not expose port `8787` outside this PC.
+- Electron `contextIsolation: true`, `nodeIntegration: false`, preload bridge only (`window.tecapi`)
+- API keys stored with Electron `safeStorage` in `secrets.bin`, never in the database
+- The control plane binds `127.0.0.1` only and has no authentication, so never expose port `8787` outside your PC
 
 ## License
 
-MIT. See [LICENSE](LICENSE). [Download](https://tecadrise.ai/products/tecadrisebot) · [tecadrise.ai](https://tecadrise.ai)
+[MIT](LICENSE) © TecAdRise · [tecadrise.ai](https://tecadrise.ai)

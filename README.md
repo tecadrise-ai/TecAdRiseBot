@@ -22,7 +22,7 @@
 
 ![Step workflow with Owner review in chat](docs/screenshots/chat-workflow-owner-review.png)
 
-> Not an official Grok or xAI product. API keys stay in this install's encrypted `secrets.bin` and are never written to the chat database.
+> API keys stay in this install's encrypted `secrets.bin` and are never written to the chat database.
 
 ---
 

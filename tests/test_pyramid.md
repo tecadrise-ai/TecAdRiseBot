@@ -1,15 +1,17 @@
 # TecAdRiseBot test pyramid
 
-Goal: catch host bugs cheaply, then prove agents and tools behave, then use real traces for evals. Most tests stay at the bottom. Paid model runs stay at the top and stay few.
+Goal: catch host bugs cheaply, then prove agents and tools behave, then lock down secrets and auth, then use a real window and real traces. Most tests stay at the bottom. Paid model runs stay at the top and stay few.
 
 ```
-        4. Evals          real model, traces → cases, slow, rare
-       3. E2E             real window, only flows that break in UI
-      2. Integration      sql.js + MCP in-process, fake BYOK, no network
-     1. Unit              node:test, fake clocks, no Electron window
+          6. LLM evals     real model, traces → cases, slow, rare
+         5. Load           not built
+        4. E2E             real window, only flows that break in UI
+       3. Security         canaries, tokens, path jail, local HTTP
+      2. Integration       fake BYOK + fake SDK + workflow pump, no live LLM
+     1. Unit               node:test, fake clocks, no Electron window
 ```
 
-Run `npm test` on every change. Layers 2–4 are added when the layer below is stable, not all at once.
+`npm test` runs layers 1–3 (`tests/unity-tests/`, `tests/integration/`, `tests/security/`). Layers 4–6 are added when the layer below is stable, not all at once.
 
 ---
 
@@ -17,7 +19,9 @@ Run `npm test` on every change. Layers 2–4 are added when the layer below is s
 
 **What:** Pure functions and the workflow engine. No window, no `secrets.bin`, no live LLM.
 
-**Today:** `node:test` in `tests/unity-tests/`. Engine, BYOK helpers, usage, MCP search, redact/cap for traces, host checks.
+**Today:** `tests/unity-tests/*.test.ts`. Engine, checks, BYOK helpers, usage, MCP search, redact/cap, JSONL trace IO, host prompt.
+
+**How:** `npm test` or `npm run test:unit` or `tests/unity-tests/run_unity_tests.bat`.
 
 **Rule:** If it is an `if` in `src/lib` or `engine.ts`, it gets a unit test. Fake the model. Assert the result, not the implementation.
 
@@ -25,39 +29,77 @@ Run `npm test` on every change. Layers 2–4 are added when the layer below is s
 
 ## 2. Integration
 
-**What:** One agent turn through the host with a **fake** OpenAI-compatible server (scripted `tool_calls` and usage). Database is a temp sql.js file. Host MCP and `step_done` run in-process.
+**What:** One host path with fakes only at the edges. Temp folder. No real keys and no internet.
 
-**Not:** Cursor SDK, OpenRouter, Playwright, the packaged exe.
+**Today:** `tests/integration/*.test.ts`
 
-**Rule:** The fake server is the stand-in for every BYOK provider. Real keys never appear in CI.
+| File | Covers |
+| --- | --- |
+| `byokTurn.test.ts` | `runByokCompletion` against a fake OpenAI-compatible HTTP server and a fake MCP |
+| `sdkTurn.test.ts` | Cursor SDK path of `runAgentTurn` against `fakeCursorSdk` |
+| `workflowRun.test.ts` | `startRun` / `pump` / `handleMcp` / `humanAction` with a scripted `runAgentTurn` |
 
-*Not built yet.*
+**Not:** OpenRouter, Playwright, the packaged exe.
+
+**How:** `npm run test:integration` or `tests/integration/run_integration_tests.bat`.
+
+**Rule:** The fake LLM is the stand-in for every BYOK provider. The fake SDK is the stand-in for `@cursor/sdk`. Real keys never appear in CI.
 
 ---
 
-## 3. E2E
+## 3. Security
+
+**What:** Secrets must not leak, every local MCP token must reject junk, workspace paths must stay in the agent folder, the control plane must not take a foreign Host/Origin.
+
+**Today:** `tests/security/*.test.ts` (names start with `security:` so `--test-name-pattern "^security:"` can select them).
+
+| File | Covers |
+| --- | --- |
+| `canaryLeak.test.ts` | BYOK + SDK + workflow; canaries must not appear in traces, UI, db messages, or console |
+| `secretsPersist.test.ts` | no plaintext `secrets.bin` when OS encryption is unavailable |
+| `repoScan.test.ts` | tracked files: no `.env` / `secrets.bin` / key material; no unexpected IPv4 |
+| `tokenRoutes.test.ts` | host, GitHub, Fal, Zoho, run, and owner MCP: wrong/empty/short/other-agent token → `null` |
+| `httpApi.test.ts` | DNS-rebinding Host, evil Origin, localhost Origin, `/api/settings` has no raw key |
+| `runnerSelfApprove.test.ts` | runner cannot `review_verdict` / `fix_step` its own step |
+| `workspacePath.test.ts` | path jail, junction escape, agent A cannot read B, `list_secret_names` is names only |
+| `openExternal.test.ts` | `file:` / `javascript:` / UNC never go to `shell.openExternal`; `contextIsolation` |
+
+**How:** `npm run test:security` or `tests/security/run_security_tests.bat`.
+
+**Rule:** If a test finds a hole, do not weaken it. Fix the host, or leave `todo` with a one-line reason.
+
+---
+
+## 4. E2E
 
 **What:** A few Playwright (or equivalent) paths against `npm run dev`: send chat, open Settings → Computer, start a tiny step workflow.
 
-**Rule:** Only what unit and integration cannot see (layout, IPC, “Open traces folder”). One digit of tests, not a catalogue of clicks.
+**Rule:** Only what unit, integration, and security cannot see (layout, IPC, “Open traces folder”). One digit of tests, not a catalogue of clicks.
 
 *Not built yet.*
 
 ---
 
-## 4. Evals
+## 5. Load
 
-**What:** Replay or grade **real** runs from each agent’s workspace traces (`workspaces\<agentId>\trace\` and, later, per-turn JSONL). Owner pass/fail, gate failures, and tool trajectories become cases. A live model is optional and last.
+**What:** A short soak of the workflow pump and HTTP control plane under many idle/active runs, still with fakes, no live LLM.
+
+*Not built yet.*
+
+---
+
+## 6. LLM evals
+
+**What:** Replay or grade **real** runs from each agent’s workspace traces (`workspaces\<agentId>\trace\` JSONL). Owner pass/fail, gate failures, and tool trajectories become cases. A live model is optional and last.
 
 **Rule:** A case is a JSONL (or TSV) row with input, expected tools or `done_when`, and a label. Harvest from a failure; do not invent 200 cases up front. Deterministic checks first; an LLM judge only when a check cannot be written.
 
-*Not built yet. Step-mode JSONL is the first harvest source.*
+*Not built yet. Step-mode and turn JSONL are the harvest source.*
 
 ---
 
 ## Out of scope (on purpose)
 
-- Load tests
 - 100% coverage gates
 - Langfuse / OpenTelemetry / a second trace product
 - Tracing or evals as a second product (LangSmith, OTel)
@@ -67,12 +109,12 @@ Run `npm test` on every change. Layers 2–4 are added when the layer below is s
 
 ## Traces (support, not a layer)
 
-Traces exist so layer 4 has evidence and so a human can open one file after a bad run.
+Traces exist so layer 6 has evidence and so a human can open one file after a bad run.
 
 | File | When |
 | --- | --- |
 | App data `workspaces\<agentId>\trace\<date>\<workflow runId>\` | Step workflow: START / ATTEMPT / END |
-| App data `workspaces\<agentId>\trace\<date>\<messageId>\` | Chat/BYOK turn: START / LLM / TOOL / END |
+| App data `workspaces\<agentId>\trace\<date>\<messageId>\` | Chat/BYOK/SDK turn: START / LLM / TOOL / END |
 
 Same rules on every line: `trace_schema_version`, redact secrets, cap fields, 30-day retention.
 
@@ -80,8 +122,10 @@ Same rules on every line: `trace_schema_version`, redact secrets, cap fields, 30
 
 ## Order of work
 
-1. Keep growing layer 1 on every PR (`npm test` must stay green).
-2. Fake BYOK + one in-process step-workflow integration test.
-3. Per-turn JSONL is in each agent `trace` folder (same as steps).
-4. One eval case taken from a real failing JSONL.
-5. A handful of E2E tests only after 2–4 are useful.
+1. Layer 1 unit tests — in tree (`tests/unity-tests/`).
+2. Layer 2 integration — in tree (fake BYOK, fake SDK, workflow pump).
+3. Layer 3 security — in tree (`tests/security/`).
+4. Keep `npm test` green on every change.
+5. One eval case taken from a real failing JSONL.
+6. A handful of E2E tests only after 4–5 are useful.
+7. Load only if the pump or HTTP API shows a real bottleneck.

@@ -1,12 +1,12 @@
 import { shell } from 'electron';
 import http from 'node:http';
 import crypto from 'node:crypto';
-import type { McpServers } from '../src/lib/mcpConfig';
-import { parseMcpJson } from '../src/lib/mcpConfig';
-import { handleMcpMessage, S, STR, type JsonRpcMessage, type JsonRpcReply } from '../src/lib/workflow/mcpProtocol';
-import { getBaseUrl } from './controlPlane';
-import * as db from './db';
-import { getConnectors, getEnvMap, keepSecret, MASK, setConnectors } from './secrets';
+import type { McpServers } from '../src/lib/mcpConfig.ts';
+import { parseMcpJson } from '../src/lib/mcpConfig.ts';
+import { handleMcpMessage, S, STR, type JsonRpcMessage, type JsonRpcReply } from '../src/lib/workflow/mcpProtocol.ts';
+import { getBaseUrl } from './controlPlane.ts';
+import * as db from './db.ts';
+import { getConnectors, getEnvMap, keepSecret, MASK, setConnectors } from './secrets.ts';
 const CANVA_MCP_URL = 'https://mcp.canva.com/mcp';
 const TREG_MCP_URL = 'https://treg.to/mcp/';
 const AGENTMAIL_MCP_URL = 'https://mcp.agentmail.to/mcp';

@@ -60,8 +60,10 @@ function decodeBuf(buf: Buffer): string | null {
 }
 
 function encodeStr(json: string): Buffer {
-  if (safeStorage.isEncryptionAvailable()) return safeStorage.encryptString(json);
-  return Buffer.from(`plain:${Buffer.from(json, 'utf8').toString('base64')}`, 'utf8');
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error('OS encryption is not available. Secrets were not written to disk.');
+  }
+  return safeStorage.encryptString(json);
 }
 
 function parseEnvText(text: string): Record<string, string> {
@@ -96,6 +98,10 @@ function readOldApiKey(): string | null {
 }
 
 let cache: SecretsBlob | null = null;
+
+export function resetSecretsCache(): void {
+  cache = null;
+}
 
 function migrateInto(blob: SecretsBlob): { blob: SecretsBlob; dirty: boolean } {
   let dirty = false;
@@ -177,10 +183,14 @@ export function readSecrets(): SecretsBlob {
   blob = migrated.blob;
   cache = blob;
   if (migrated.dirty || !fs.existsSync(secretsPath())) {
-    persist(blob);
-    unlinkQuiet(userFile(OLD_KEY_FILE));
-    unlinkQuiet(userFile(OLD_CONNECTORS_FILE));
-    unlinkQuiet(userFile(OLD_ENV_FILE));
+    try {
+      persist(blob);
+      unlinkQuiet(userFile(OLD_KEY_FILE));
+      unlinkQuiet(userFile(OLD_CONNECTORS_FILE));
+      unlinkQuiet(userFile(OLD_ENV_FILE));
+    } catch {
+      /* stay in memory; never write plaintext */
+    }
   }
   return blob;
 }

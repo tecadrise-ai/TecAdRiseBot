@@ -12,6 +12,7 @@ release/
 *.log
 tests/unity-tests/logs/
 tests/integration/logs/
+tests/security/logs/
 tests/coding_todo.md
 .DS_Store
 Thumbs.db

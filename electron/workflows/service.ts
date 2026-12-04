@@ -134,10 +134,14 @@ function ownerUrl(agentId: string): string {
   return `${getBaseUrl()}/mcp/owner/${encodeURIComponent(agentId)}/${ownerToken(agentId)}`;
 }
 
-function ownerMcpOnly(agentId: string): TurnExtras {
+export function ownerMcpExtras(agentId: string): TurnExtras {
   return {
     extraMcp: { [OWNER_MCP_NAME]: { type: 'http', url: ownerUrl(agentId) } },
   };
+}
+
+function ownerMcpOnly(agentId: string): TurnExtras {
+  return ownerMcpExtras(agentId);
 }
 
 // ---------------------------------------------------------------- runner tools

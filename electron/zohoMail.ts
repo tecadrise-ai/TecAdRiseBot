@@ -1,9 +1,9 @@
 import { shell } from 'electron';
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { getBaseUrl } from './controlPlane';
-import { readStore, writeStore, type ZohoGrant } from './connectors';
-import { keepSecret } from './secrets';
+import { getBaseUrl } from './controlPlane.ts';
+import { readStore, writeStore, type ZohoGrant } from './connectors.ts';
+import { keepSecret } from './secrets.ts';
 import {
   handleMcpMessage,
   S,
@@ -11,8 +11,8 @@ import {
   type JsonRpcMessage,
   type JsonRpcReply,
   type McpTool,
-} from '../src/lib/workflow/mcpProtocol';
-import type { McpServers } from '../src/lib/mcpConfig';
+} from '../src/lib/workflow/mcpProtocol.ts';
+import type { McpServers } from '../src/lib/mcpConfig.ts';
 
 const CALLBACK_PORT = 18767;
 const SCOPES =

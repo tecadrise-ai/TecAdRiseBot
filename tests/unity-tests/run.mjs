@@ -4,7 +4,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const logs = path.join(root, 'tests/unity-tests/logs');
+const extra = process.argv.slice(2);
+const globs = extra.length ? extra : ['tests/unity-tests/*.test.ts', 'tests/integration/*.test.ts'];
+const onlyIntegration = globs.length > 0 && globs.every((g) => String(g).includes('integration'));
+const kind = process.env.TEST_LOG_KIND || (onlyIntegration ? 'integration' : 'unity-tests');
+const logs = path.join(root, 'tests', kind, 'logs');
 fs.mkdirSync(logs, { recursive: true });
 
 function stampNow() {
@@ -14,7 +18,7 @@ function stampNow() {
 }
 
 const stamp = process.env.UNITY_TEST_STAMP || stampNow();
-const xml = path.join(logs, `unity-tests_${stamp}.xml`);
+const xml = path.join(logs, `${kind}_${stamp}.xml`);
 const leftover = path.join(logs, 'junit.xml');
 if (fs.existsSync(leftover)) fs.rmSync(leftover, { force: true });
 
@@ -28,7 +32,7 @@ const child = spawn(
     '--test-reporter-destination=stdout',
     '--test-reporter=junit',
     `--test-reporter-destination=${xml}`,
-    'tests/unity-tests/*.test.ts',
+    ...globs,
   ],
   { cwd: root, stdio: 'inherit' }
 );

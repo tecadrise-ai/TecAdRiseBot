@@ -8,7 +8,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 const ALLOW = [
   { file: 'docs/control-plane.md', reason: 'documents bind 127.0.0.1' },
-  { file: 'docs/RELEASE.md', reason: 'example 0.0.0.0 not a host' },
   { file: 'electron/chatImages.ts', reason: 'Chrome User-Agent version looks like an IPv4' },
   { file: 'src/components/ChatView.tsx', reason: 'SVG path numbers look like an IPv4' },
 ];

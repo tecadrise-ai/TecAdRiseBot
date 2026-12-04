@@ -52,6 +52,7 @@ function runSuite(kind, globs, stamp) {
       process.execPath,
       [
         '--experimental-strip-types',
+        '--experimental-sqlite',
         '--experimental-test-module-mocks',
         '--no-warnings',
         '--test',

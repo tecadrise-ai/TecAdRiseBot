@@ -11,7 +11,7 @@ Goal: catch host bugs cheaply, then prove agents and tools behave, then lock dow
      1. Unit               node:test, fake clocks, no Electron window
 ```
 
-`npm test` runs layers 1–3 (`tests/unity-tests/`, `tests/integration/`, `tests/security/`). Layer 4 is `npm run test:e2e` (needs a Vite build and opens a window). Layer 5 is `npm run test:load`. Layer 6 is not built yet.
+`npm test` runs layers 1–3 (`tests/unity-tests/`, `tests/integration/`, `tests/security/`). Layer 4 is `npm run test:e2e` (needs a Vite build and opens a window). Layer 5 is `npm run test:load`. Layer 6 step 1 is `npm run evals:sample` / `evals:count` (no model, no score).
 
 ---
 
@@ -94,11 +94,13 @@ Goal: catch host bugs cheaply, then prove agents and tools behave, then lock dow
 
 ## 6. LLM evals
 
-**What:** Replay or grade **real** runs from each agent’s workspace traces (`workspaces\<agentId>\trace\` JSONL). Owner pass/fail, gate failures, and tool trajectories become cases. A live model is optional and last.
+**What:** Error analysis first (Hamel Husain): sample **real** traces, label in plain words, count failure types, then write binary evals only for failures we have seen. A live model is optional and last.
+
+**Today (step 1):** `tests/evals/sample_traces.mjs` writes `tests/evals/labels/sample_<stamp>.csv` (pass_fail / failure_note empty). `tests/evals/count_failures.mjs` prints labeled/pass/fail and a tag table. Labels and logs are gitignored (real chat text). No eval, judge prompt, or score in this step.
+
+**How:** `npm run evals:sample` and `npm run evals:count -- <csv>`. Not part of `npm test`. Sampler unit tests live in `tests/unity-tests/evalsTools.test.ts`.
 
 **Rule:** A case is a JSONL (or TSV) row with input, expected tools or `done_when`, and a label. Harvest from a failure; do not invent 200 cases up front. Deterministic checks first; an LLM judge only when a check cannot be written.
-
-*Not built yet. Step-mode and turn JSONL are the harvest source.*
 
 ---
 
@@ -131,5 +133,5 @@ Same rules on every line: `trace_schema_version`, redact secrets, cap fields, 30
 3. Layer 3 security — in tree (`tests/security/`).
 4. Layer 4 E2E — in tree (`tests/e2e/`, `npm run test:e2e`, not `npm test`).
 5. Layer 5 load — in tree (`tests/load/`, `npm run test:load`, not `npm test`).
-6. Keep `npm test` green on every change.
-7. One eval case taken from a real failing JSONL.
+6. Layer 6 step 1 — sample and label real traces (`npm run evals:sample`). Binary evals after the labels exist.
+7. Keep `npm test` green on every change.

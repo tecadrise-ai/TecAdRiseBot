@@ -15,7 +15,12 @@ tests/integration/logs/
 tests/security/logs/
 tests/e2e/logs/
 tests/load/logs/
+tests/evals/labels/
+tests/evals/logs/
 tests/coding_todo.md
+HANDOVER_TEMP.md
+docs/RELEASE.md
+scripts/publish-release.py
 .DS_Store
 Thumbs.db
 *.local

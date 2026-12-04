@@ -18,7 +18,10 @@
     "test:security": "node tests/unity-tests/run.mjs tests/security/*.test.ts",
     "test:e2e": "vite build && node tests/unity-tests/run.mjs tests/e2e/*.test.ts",
     "test:load": "node tests/unity-tests/run.mjs tests/load/*.test.ts",
-    "publish-release": "python scripts/publish-release.py",
+    "evals:sample": "node --experimental-strip-types --experimental-sqlite --no-warnings tests/evals/sample_traces.mjs",
+    "evals:count": "node --experimental-strip-types --no-warnings tests/evals/count_failures.mjs",
+    "evals:run": "node --experimental-strip-types --no-warnings tests/evals/run_evals.mjs",
+    "evals:agree": "node --experimental-strip-types --no-warnings tests/evals/agree.mjs",
     "postinstall": "electron-builder install-app-deps || true",
     "stamp-icon": "node scripts/stamp-dev-icon.mjs",
     "dist": "npm run build && electron-builder --win nsis dir"

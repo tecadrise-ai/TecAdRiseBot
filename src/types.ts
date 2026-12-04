@@ -52,6 +52,7 @@ export type AppSettings = {
   userDataPath: string;
   memoryPath: string;
   skillsPath: string;
+  workflowRunsPath: string;
   version: string;
   platform: string;
   missedGraceMinutes: number;

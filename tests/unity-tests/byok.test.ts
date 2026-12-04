@@ -11,7 +11,7 @@ import {
   readByokModelId,
   RUNTIME_BYOK,
   RUNTIME_CURSOR,
-} from './byok.ts';
+} from '../../src/lib/byok.ts';
 
 describe('readAgentRuntime', () => {
   it('defaults to cursor_sdk', () => {

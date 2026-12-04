@@ -11,7 +11,7 @@ import {
   reorderSections,
   toggleCollapsed,
   visualOrder,
-} from './sidebarSections.ts';
+} from '../../src/lib/sidebarSections.ts';
 
 test('hidden stays last and unassigned stays first by default', () => {
   const layout = normalizeLayout({

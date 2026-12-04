@@ -18,7 +18,7 @@ import { parseMcpJson, mergeMcpServers, mcpJsonFromServers, type McpServers } fr
 import { buildHostSystemPrompt } from '../src/lib/promptHost';
 import { labelsFromUnknown, mergeUsed } from '../src/lib/usedHoldings';
 import { hostMcpExtras } from './hostMcp';
-import { auditTurn } from './audit';
+import { runWithTrace, traceEnd, traceLlm, traceStart, traceTool } from './trace/write';
 import { continuePrompt, MAX_AUTO_CONTINUE, shouldResumeTurn } from '../src/lib/autoContinue';
 import { applyTodoCallToList, parseNumberedTasks, todoCallFromDelta, type TodoCall, type TodoItem } from '../src/lib/todos';
 import { absorbConnectorMcp, connectorMcpServers } from './connectors';
@@ -1004,6 +1004,26 @@ async function runAgentTurnInner(opts: {
   // This Cursor account rejects Agent.create({ systemPrompt }). Host text goes in the user turn.
   let customSystemPrompt = false;
   let lastActivity = Date.now();
+  const wfRunId =
+    extras?.meta && typeof extras.meta === 'object'
+      ? String((extras.meta as { workflow?: { runId?: string } }).workflow?.runId || '')
+      : '';
+  const modelLabel =
+    runtime === RUNTIME_BYOK ? readByokModelId(agent.config) : formatModelLabel(agent.model, agent.config);
+  return await runWithTrace(
+    {
+      agentId: opts.agentId,
+      unitId: assistantMessageId,
+      createdAt: Date.now(),
+      ...(wfRunId ? { workflowRunId: wfRunId } : {}),
+    },
+    async () => {
+  traceStart({
+    source: opts.source || 'user',
+    model: modelLabel,
+    runtime,
+    ...(wfRunId ? { run_id: wfRunId } : {}),
+  });
   try {
     if (runtime === RUNTIME_BYOK) {
       const providerId = readByokProviderId(agent.config);
@@ -1554,14 +1574,24 @@ async function runAgentTurnInner(opts: {
     db.patchMessageMeta(assistantMessageId, { finishedAt, used });
     const attached = Object.keys(mcpForTurn || {});
     const billed: TokenUsage | null = usage as TokenUsage | null;
-    auditTurn({
-      agentId: opts.agentId,
-      agentName: agent.name,
-      source: opts.source,
-      attached,
-      used,
-      inputTokens: billed?.inputTokens,
-      outputTokens: billed?.outputTokens,
+    if (runtime !== RUNTIME_BYOK) {
+      traceLlm({
+        model: modelLabel,
+        tokens_in: billed?.inputTokens || 0,
+        tokens_out: billed?.outputTokens || 0,
+      });
+      for (const name of used) traceTool({ name, status: 'ok' });
+    }
+    let endStatus = 'DONE';
+    if (wasStopped) endStatus = 'STOPPED';
+    else if (/^(Error:|Agent error:)/i.test(text)) endStatus = 'FAILED';
+    else if (stalled) endStatus = 'STALLED';
+    traceEnd({
+      status: endStatus,
+      tokens_in: billed?.inputTokens || 0,
+      tokens_out: billed?.outputTokens || 0,
+      tool_calls: used,
+      mcp: attached,
     });
     emit('chat:stream-done', {
       agentId: opts.agentId,
@@ -1594,6 +1624,7 @@ async function runAgentTurnInner(opts: {
     answer: unpackAssistantBody(assembled).answer,
     thinking: unpackAssistantBody(assembled).thinking,
   };
+    });
 }
 
 export async function runAgentTurn(opts: {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rewriteChatImageSrc, rewriteMarkdownImages } from './rewriteChatImages.ts';
+import { rewriteChatImageSrc, rewriteMarkdownImages } from '../../src/lib/rewriteChatImages.ts';
 
 const opts = {
   agentId: 'agt1',

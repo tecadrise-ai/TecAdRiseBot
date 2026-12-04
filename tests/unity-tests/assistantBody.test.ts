@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { finalizeAssistantBody, packAssistantBody, THINK_CLOSE, THINK_OPEN, unpackAssistantBody } from './assistantBody.ts';
+import { finalizeAssistantBody, packAssistantBody, THINK_CLOSE, THINK_OPEN, unpackAssistantBody } from '../../src/lib/assistantBody.ts';
 
 describe('assistantBody', () => {
   it('packs SDK thinking in host markers and unpacks them', () => {

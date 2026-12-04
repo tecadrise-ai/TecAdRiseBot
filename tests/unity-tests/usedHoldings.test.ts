@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { fmtUsed, labelUsed, labelsFromByokCall, labelsFromUnknown, mergeUsed, skillFromPath } from './usedHoldings.ts';
+import { fmtUsed, labelUsed, labelsFromByokCall, labelsFromUnknown, mergeUsed, skillFromPath } from '../../src/lib/usedHoldings.ts';
 
 describe('labelUsed', () => {
   it('maps zoho, playwright, and host tools', () => {

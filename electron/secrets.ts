@@ -221,6 +221,35 @@ export function agentSecretNames(): string[] {
   return listEnvPublic().map((r) => r.name);
 }
 
+function collectStrings(v: unknown, out: string[]): void {
+  if (typeof v === 'string') {
+    if (v.length >= 8) out.push(v);
+    return;
+  }
+  if (Array.isArray(v)) {
+    for (const x of v) collectStrings(x, out);
+    return;
+  }
+  if (v && typeof v === 'object') {
+    for (const x of Object.values(v as Record<string, unknown>)) collectStrings(x, out);
+  }
+}
+
+/** Secret values for trace redaction. Never send this list to the renderer. */
+export function secretValuesForRedact(): string[] {
+  const blob = readSecrets();
+  const out: string[] = [];
+  if (blob.cursorApiKey) out.push(blob.cursorApiKey);
+  for (const v of Object.values(blob.env || {})) {
+    if (v) out.push(v);
+  }
+  for (const p of blob.byokProviders || []) {
+    if (p.apiKey) out.push(p.apiKey);
+  }
+  collectStrings(blob.connectors, out);
+  return [...new Set(out.filter((s) => s.length >= 8))];
+}
+
 export function revealAgentSecret(name: string): { ok: boolean; error?: string; name?: string; value?: string } {
   const n = String(name || '').trim();
   if (!n) return { ok: false, error: 'name is required' };

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { continuePrompt, shouldResumeTurn } from './autoContinue.ts';
+import { continuePrompt, shouldResumeTurn } from '../../src/lib/autoContinue.ts';
 
 const openTodo = { id: '1', content: 'Write scenes', status: 'inProgress' as const };
 

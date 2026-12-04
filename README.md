@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6">
-  <img alt="Version 0.1.7" src="https://img.shields.io/badge/version-0.1.7-blue">
+  <img alt="Version 0.1.8" src="https://img.shields.io/badge/version-0.1.8-blue">
   <img alt="Electron + React + TypeScript" src="https://img.shields.io/badge/stack-Electron%20%7C%20React%20%7C%20TypeScript-informational">
 </p>
 
@@ -80,6 +80,7 @@ Everything runs locally: chats in a local database, keys in an encrypted store, 
 **Observability**
 - Chat bubble footer with Runner/Owner role, finish time and token usage
 - Local usage table (tokens per agent)
+- JSONL traces for chat turns and step workflows (30-day retention)
 
 ## Architecture
 

@@ -6,6 +6,18 @@ Internal deploy steps stay on this machine in the gitignored `release/` folder. 
 
 ## [Unreleased]
 
+## [0.1.9] — 2026-12-07
+
+### Added
+
+- Host prompt now names TecAdRiseBot step workflows, host tools, and fail-fast rules when built-in MCP is down
+
+### Fixed
+
+- Control plane binds the stored API port and steps to the next free port if the preferred one is in use, so host workflow MCP stays reachable
+- Agent context menu and Move-to submenu stay on screen at the bottom of the sidebar
+- Thinner scrollbar on the agent list
+
 ## [0.1.8] — 2026-12-04
 
 ### Added
@@ -65,7 +77,8 @@ Keys stay in `secrets.bin`.
 - Settings → Updates checks tecadrise.ai for a newer installer
 - Publish only when the git tag matches the exe
 
-[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.9...HEAD
+[0.1.9]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.9
 [0.1.8]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.8
 [0.1.7]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.7
 [0.1.6]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.6

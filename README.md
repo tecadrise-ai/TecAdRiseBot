@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6">
-  <img alt="Version 0.1.8" src="https://img.shields.io/badge/version-0.1.8-blue">
+  <img alt="Version 0.1.9" src="https://img.shields.io/badge/version-0.1.9-blue">
   <img alt="Electron + React + TypeScript" src="https://img.shields.io/badge/stack-Electron%20%7C%20React%20%7C%20TypeScript-informational">
 </p>
 

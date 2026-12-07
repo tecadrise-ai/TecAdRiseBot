@@ -571,7 +571,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
 export type HttpApiInfo = { port: number; baseUrl: string };
 
-export function startHttpApi(preferredPort?: number): Promise<HttpApiInfo> {
+export function startHttpApi(preferredPort?: number, attemptsLeft = 20): Promise<HttpApiInfo> {
   return new Promise((resolve, reject) => {
     if (server) {
       resolve({ port: boundPort, baseUrl: cp.getBaseUrl() });
@@ -589,16 +589,11 @@ export function startHttpApi(preferredPort?: number): Promise<HttpApiInfo> {
     });
 
     s.on('error', (err: NodeJS.ErrnoException) => {
-      if (err.code === 'EADDRINUSE' && preferredPort == null) {
-        // Try next ports
+      if (err.code === 'EADDRINUSE' && port > 0 && attemptsLeft > 0) {
+        console.warn(`[TecAdRiseBot] Control plane port ${port} in use, trying ${port + 1}`);
         s.close();
         server = null;
-        const next = port + 1;
-        if (next > port + 20) {
-          reject(err);
-          return;
-        }
-        startHttpApi(next).then(resolve, reject);
+        startHttpApi(port + 1, attemptsLeft - 1).then(resolve, reject);
         return;
       }
       reject(err);

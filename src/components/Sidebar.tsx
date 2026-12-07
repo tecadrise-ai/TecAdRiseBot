@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Agent, AppSettings } from '../types';
 import {
   HIDDEN_SECTION_ID,
@@ -61,6 +61,10 @@ export function Sidebar({
 }: Props) {
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<Menu | null>(null);
+  const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null);
+  const [submenuTop, setSubmenuTop] = useState(0);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const submenuRef = useRef<HTMLDivElement | null>(null);
   const [moveOpen, setMoveOpen] = useState(false);
   const [dragging, setDragging] = useState<{ kind: 'agent' | 'section'; id: string } | null>(null);
   const [over, setOver] = useState<{ kind: 'agent' | 'section'; id: string } | null>(null);
@@ -186,6 +190,38 @@ export function Sidebar({
       window.removeEventListener('keydown', onKey);
     };
   }, [menu]);
+
+  useLayoutEffect(() => {
+    if (!menu) {
+      setMenuPos(null);
+      return;
+    }
+    const el = menuRef.current;
+    if (!el) {
+      setMenuPos({ left: menu.x, top: menu.y });
+      return;
+    }
+    const pad = 8;
+    const rect = el.getBoundingClientRect();
+    const maxLeft = Math.max(pad, window.innerWidth - rect.width - pad);
+    const maxTop = Math.max(pad, window.innerHeight - rect.height - pad);
+    const left = Math.min(Math.max(menu.x, pad), maxLeft);
+    const top = Math.min(Math.max(menu.y, pad), maxTop);
+    setMenuPos({ left, top });
+  }, [menu]);
+
+  useLayoutEffect(() => {
+    if (!moveOpen || !submenuRef.current) {
+      setSubmenuTop(0);
+      return;
+    }
+    const pad = 8;
+    const rect = submenuRef.current.getBoundingClientRect();
+    const overflow = rect.bottom - (window.innerHeight - pad);
+    if (overflow > 0) {
+      setSubmenuTop((prev) => prev - overflow);
+    }
+  }, [moveOpen, menuPos, layout.sections.length]);
 
   const agentMenu = menu?.kind === 'agent' ? agents.find((a) => a.id === menu.id) : null;
   const agentSection = agentMenu ? sectionOf(layout, agentMenu.id) : null;
@@ -425,8 +461,9 @@ export function Sidebar({
       </div>
       {menu && agentMenu ? (
         <div
+          ref={menuRef}
           className="agent-ctx-menu"
-          style={{ left: menu.x, top: menu.y }}
+          style={{ left: menuPos?.left ?? menu.x, top: menuPos?.top ?? menu.y }}
           onMouseDown={(e) => e.stopPropagation()}
         >
           <div style={{ position: 'relative' }}>
@@ -442,7 +479,12 @@ export function Sidebar({
               </svg>
             </button>
             {moveOpen ? (
-              <div className="agent-ctx-submenu" onMouseEnter={() => setMoveOpen(true)}>
+              <div
+                ref={submenuRef}
+                className="agent-ctx-submenu"
+                style={{ top: submenuTop }}
+                onMouseEnter={() => setMoveOpen(true)}
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -530,8 +572,9 @@ export function Sidebar({
       ) : null}
       {menu?.kind === 'section' ? (
         <div
+          ref={menuRef}
           className="agent-ctx-menu"
-          style={{ left: menu.x, top: menu.y }}
+          style={{ left: menuPos?.left ?? menu.x, top: menuPos?.top ?? menu.y }}
           onMouseDown={(e) => e.stopPropagation()}
         >
           <button

@@ -492,12 +492,14 @@ app.whenReady().then(async () => {
   handleChatImages();
   registerIpc();
   createWindow();
-  configureControlPlane({ getWindow: () => mainWindow });
+  const storedPort = Number(db.getSetting('api_port'));
+  const startPort = Number.isInteger(storedPort) && storedPort >= 1024 && storedPort <= 65535 ? storedPort : 8787;
+  configureControlPlane({ getWindow: () => mainWindow, port: startPort });
   workflows.configureWorkflows({ getBaseUrl, getWindow: () => mainWindow });
   setZohoMailMcp(zohoMailMcp);
   configureHostMcp({ getBaseUrl, isAgentBusy, sendInterbot });
   try {
-    await startHttpApi(8787);
+    await startHttpApi();
   } catch (e) {
     console.error('[TecAdRiseBot] Control plane failed', e);
   }

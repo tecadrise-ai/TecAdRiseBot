@@ -6,6 +6,7 @@ import path from 'node:path';
 import { applyDone, applySkip, applyVerdict, createRun } from '../../src/lib/workflow/engine.ts';
 import { normalizeDefinition } from '../../src/lib/workflow/definition.ts';
 import { clearWorkflowTraceLive, noteWorkflowTurn, syncWorkflowTrace, workflowTraceDir } from '../../src/lib/workflow/syncTrace.ts';
+import { dateFolder } from '../../src/lib/workflow/trace.ts';
 import type { CheckResult, WorkflowRun } from '../../src/lib/workflow/types.ts';
 
 const NOW = new Date(2026, 5, 15, 12, 0, 0, 0).getTime();
@@ -54,7 +55,7 @@ function seed(id: string, extra: Record<string, unknown> = {}): WorkflowRun {
 }
 
 function linesOf(run: WorkflowRun, base: string): Array<Record<string, unknown>> {
-  const file = path.join(workflowTraceDir(run, base), 'run.jsonl');
+  const file = path.join(workflowTraceDir(run, base), `${dateFolder(run.createdAt)}_${run.id}.jsonl`);
   const raw = fs.readFileSync(file, 'utf8');
   return raw
     .trim()
@@ -166,7 +167,7 @@ test('run_summary.json exists after the run ends and leaves no temp file', () =>
   const t = applyDone(a, 'summarize', EVIDENCE, PASS, NOW + 1);
   syncWorkflowTrace(a, t.run, base);
   const dir = workflowTraceDir(t.run, base);
-  const summary = path.join(dir, 'run_summary.json');
+  const summary = path.join(dir, `${dateFolder(t.run.createdAt)}_${t.run.id}.summary.json`);
   assert.equal(fs.existsSync(summary), true);
   JSON.parse(fs.readFileSync(summary, 'utf8'));
   assert.equal(fs.existsSync(`${summary}.tmp`), false);
@@ -181,7 +182,7 @@ test('every jsonl line parses and has trace_schema_version 1', () => {
   r = fail.run;
   const ok = applyDone(r, 'summarize', EVIDENCE, PASS, NOW + 2);
   syncWorkflowTrace(r, ok.run, base);
-  const file = path.join(workflowTraceDir(ok.run, base), 'run.jsonl');
+  const file = path.join(workflowTraceDir(ok.run, base), `${dateFolder(ok.run.createdAt)}_${ok.run.id}.jsonl`);
   for (const line of fs.readFileSync(file, 'utf8').trim().split('\n')) {
     const o = JSON.parse(line) as { trace_schema_version: number };
     assert.equal(o.trace_schema_version, 1);

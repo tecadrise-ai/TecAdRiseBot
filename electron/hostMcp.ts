@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { exec } from 'node:child_process';
+import { v4 as uuid } from 'uuid';
 import * as db from './db.ts';
 import * as secrets from './secrets.ts';
 import { listConnectors } from './connectors.ts';
@@ -231,6 +232,96 @@ function tools(fromAgentId: string): McpTool[] {
       },
     },
     {
+      name: 'routine_list',
+      description: 'List scheduled Routines belonging to this agent.',
+      inputSchema: S({}),
+      run: () => ({
+        routines: db.listRoutines(fromAgentId).map((r) => ({
+          routine_id: r.id,
+          name: r.name,
+          cron: r.cron,
+          prompt: r.prompt,
+          enabled: Boolean(r.enabled),
+          workflow_id: r.workflowId || null,
+          last_run_at: r.lastRunAt,
+        })),
+      }),
+    },
+    {
+      name: 'routine_save',
+      description:
+        'Create a scheduled Routine on this agent (omit routine_id) or update an existing one. cron accepts "interval:1h", "interval:15m", "loop:30m", or 5-field cron like "0 * * * *". Pass workflow_id to run a step workflow on each tick.',
+      inputSchema: S(
+        {
+          routine_id: STR('Existing routine id to update. Omit to create.'),
+          name: STR('Short routine name'),
+          cron: STR('Schedule: e.g. "interval:1h", "interval:15m", "loop:30m", or 5-field cron "0 * * * *"'),
+          prompt: STR('Prompt or run input sent when the routine fires'),
+          workflow_id: STR('Optional step workflow id to trigger (from workflow_save). Omit or empty for a plain chat routine.'),
+          enabled: { type: 'boolean', description: 'Whether the routine is active (default true)' },
+        },
+        ['name', 'cron', 'prompt']
+      ),
+      run: (args) => {
+        const id = String(args.routine_id ?? '').trim();
+        const name = String(args.name ?? '').trim();
+        const cron = String(args.cron ?? '').trim();
+        const prompt = String(args.prompt ?? '').trim();
+        const workflowId = String(args.workflow_id ?? '').trim() || null;
+        const enabled = args.enabled === false ? 0 : 1;
+        if (!name || !cron || !prompt) return { ok: false, error: 'name, cron, and prompt are required' };
+        if (id) {
+          const cur = db.getRoutine(id);
+          if (!cur || cur.agentId !== fromAgentId) {
+            return { ok: false, error: `Routine ${id} not found on this agent` };
+          }
+          const updated = db.updateRoutine(id, { name, cron, prompt, enabled, workflowId });
+          emitUi('routines:changed', { agentId: fromAgentId });
+          return {
+            ok: true,
+            routine_id: updated?.id ?? id,
+            name: updated?.name ?? name,
+            cron: updated?.cron ?? cron,
+            enabled: Boolean(updated?.enabled ?? enabled),
+            workflow_id: updated?.workflowId ?? workflowId,
+          };
+        }
+        const created = db.createRoutine({
+          id: uuid(),
+          agentId: fromAgentId,
+          name,
+          cron,
+          prompt,
+          enabled,
+          workflowId,
+        });
+        emitUi('routines:changed', { agentId: fromAgentId });
+        return {
+          ok: true,
+          routine_id: created.id,
+          name: created.name,
+          cron: created.cron,
+          enabled: Boolean(created.enabled),
+          workflow_id: created.workflowId,
+        };
+      },
+    },
+    {
+      name: 'routine_delete',
+      description: 'Delete a Routine belonging to this agent.',
+      inputSchema: S({ routine_id: STR('Routine id from routine_list') }, ['routine_id']),
+      run: (args) => {
+        const id = String(args.routine_id ?? '').trim();
+        const cur = db.getRoutine(id);
+        if (!cur || cur.agentId !== fromAgentId) {
+          return { ok: false, error: `Routine ${id} not found on this agent` };
+        }
+        db.deleteRoutine(id);
+        emitUi('routines:changed', { agentId: fromAgentId });
+        return { ok: true, routine_id: id };
+      },
+    },
+    {
       name: 'list_dir',
       description:
         'List files in this agent workspace. BYOK has no Cursor Read/Shell. path is relative, default .',
@@ -313,7 +404,7 @@ export async function handleHostMcp(
     name: HOST_MCP_NAME,
     version: '1.0.0',
     instructions:
-      'TecAdRiseBot host. list_dir, read_file, write_file, shell for this workspace. list_peers then message_agent waits and returns { reply }. list_secret_names is names only. show_connector for app accounts. Do not curl 127.0.0.1.',
+      'TecAdRiseBot host. routine_list, routine_save, routine_delete manage scheduled Routines on this agent. list_dir, read_file, write_file, shell for this workspace. list_peers then message_agent waits and returns { reply }. list_secret_names is names only. show_connector for app accounts. Do not curl 127.0.0.1.',
     tools: tools(agentId),
   };
   const batch = Array.isArray(body) ? body : [body];

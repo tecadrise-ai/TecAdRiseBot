@@ -192,13 +192,12 @@ function jsonlFile(agentId: string): string | null {
   const last = [...messages].reverse().find((m) => m.agentId === agentId && m.role === 'assistant');
   if (!last) return null;
   const createdAt = Date.now();
-  const p = path.join(userData, 'workspaces', agentId, 'trace', dateFolder(createdAt), last.id, 'run.jsonl');
+  const p = path.join(userData, 'workspaces', agentId, 'trace', `${dateFolder(createdAt)}_${last.id}.jsonl`);
   if (fs.existsSync(p)) return p;
   const rootTrace = path.join(userData, 'workspaces', agentId, 'trace');
   if (!fs.existsSync(rootTrace)) return null;
-  for (const day of fs.readdirSync(rootTrace)) {
-    const runDir = path.join(rootTrace, day, last.id, 'run.jsonl');
-    if (fs.existsSync(runDir)) return runDir;
+  for (const name of fs.readdirSync(rootTrace)) {
+    if (name.endsWith(`_${last.id}.jsonl`)) return path.join(rootTrace, name);
   }
   return null;
 }

@@ -74,7 +74,7 @@ test('timedTool success writes TOOL with name, ok true, ms >= 0, and redacts arg
     const out = await timedTool('mcp_search', { q: planted }, async () => ({ hits: 1 }), () => 1000);
     assert.deepEqual(out, { hits: 1 });
   });
-  const file = path.join(base, 'workspaces', 'runner', 'trace', dateFolder(createdAt), 'msg1', 'run.jsonl');
+  const file = path.join(base, 'workspaces', 'runner', 'trace', `${dateFolder(createdAt)}_msg1.jsonl`);
   const row = JSON.parse(fs.readFileSync(file, 'utf8').trim()) as {
     kind: string;
     name: string;
@@ -102,7 +102,7 @@ test('timedTool failure writes ok false, records error, and rethrows', async () 
       ),
     /boom-tool/
   );
-  const file = path.join(base, 'workspaces', 'runner', 'trace', dateFolder(createdAt), 'msg2', 'run.jsonl');
+  const file = path.join(base, 'workspaces', 'runner', 'trace', `${dateFolder(createdAt)}_msg2.jsonl`);
   const row = JSON.parse(fs.readFileSync(file, 'utf8').trim()) as { ok: boolean; error: string };
   assert.equal(row.ok, false);
   assert.match(row.error, /boom-tool/);

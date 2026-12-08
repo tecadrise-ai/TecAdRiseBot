@@ -2085,7 +2085,7 @@ export function SettingsModal({ open, initialTab, highlightConnector, onClose, s
                         : '')}
                   </code>
                   <span className="hint">
-                    JSONL for this agent: workspaces\&lt;agent id&gt;\trace\&lt;date&gt;\&lt;id&gt;\run.jsonl (workflow run id or chat message id). Same folder as the workspace.
+                    JSONL for this agent: workspaces\&lt;agent id&gt;\trace\&lt;date&gt;_&lt;id&gt;.jsonl (workflow run id or chat message id). Same folder as the workspace.
                   </span>
                 </label>
                 <div className="row">

@@ -85,6 +85,21 @@ export function WorkflowsPanel({ agent, onSaved }: Props) {
     }
   }
 
+  async function runWorkflow(wf: Workflow) {
+    if (busy) return;
+    setBusy(true);
+    setStatus('');
+    try {
+      await window.tecapi.workflows.start({ workflowId: wf.id, runnerAgentId: agent.id });
+      setStatus(`Started ${wf.name}.`);
+      await refresh();
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': /, '') : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove() {
     if (!editId || editId === 'new' || busy) return;
     if (!window.confirm('Delete this workflow? Active runs are aborted and routines using it switch to Off.')) return;
@@ -134,6 +149,9 @@ export function WorkflowsPanel({ agent, onSaved }: Props) {
                     ) : null}
                   </div>
                   <div className="routine-actions">
+                    <button type="button" className="text-btn" disabled={busy} onClick={() => void runWorkflow(wf)}>
+                      Run
+                    </button>
                     <button type="button" className="text-btn" onClick={() => edit(wf)}>
                       Edit
                     </button>

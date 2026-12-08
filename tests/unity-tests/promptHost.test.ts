@@ -24,6 +24,8 @@ describe('buildHostSystemPrompt', () => {
     assert.match(text, /Skills:\n- foo: bar/);
     assert.match(text, /tecadrise-workflows/);
     assert.match(text, /workflow_save/);
+    assert.match(text, /routine_save/);
+    assert.match(text, /type: "command", run/);
     assert.match(text, /tecadrise-host/);
     assert.doesNotMatch(text, /MCP available this turn/);
     assert.doesNotMatch(text, /Connected apps/);

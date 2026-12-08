@@ -54,7 +54,7 @@ async function mcp() {
 }
 
 function jsonlPath(base: string, agentId: string, unitId: string, createdAt: number): string {
-  return path.join(base, 'workspaces', agentId, 'trace', dateFolder(createdAt), unitId, 'run.jsonl');
+  return path.join(base, 'workspaces', agentId, 'trace', `${dateFolder(createdAt)}_${unitId}.jsonl`);
 }
 
 function readKinds(file: string): Array<Record<string, unknown>> {

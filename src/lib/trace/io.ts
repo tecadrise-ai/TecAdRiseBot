@@ -20,24 +20,28 @@ export function agentTraceDir(agentId: string, baseDir: string): string {
   return dir;
 }
 
-/** Delete YYYY-MM-DD folders older than `days` under each agent `trace` dir. Non-date names stay. */
+/** Delete flat YYYY-MM-DD_* trace files and legacy YYYY-MM-DD folders older than `days` under each agent `trace` dir. Non-date names stay. */
 export function pruneWorkspacesTraces(workspacesDir: string, now: number, days = TRACE_RETENTION_DAYS): void {
   if (!fs.existsSync(workspacesDir)) return;
   const cutoffDay = dateFolder(now - days * 24 * 60 * 60 * 1000);
   for (const agentId of fs.readdirSync(workspacesDir)) {
     const traceRoot = path.join(workspacesDir, agentId, 'trace');
     if (!fs.existsSync(traceRoot)) continue;
-    for (const day of fs.readdirSync(traceRoot)) {
-      const dir = path.join(traceRoot, day);
+    for (const entry of fs.readdirSync(traceRoot)) {
+      const full = path.join(traceRoot, entry);
       let st: fs.Stats;
       try {
-        st = fs.statSync(dir);
+        st = fs.statSync(full);
       } catch {
         continue;
       }
-      if (!st.isDirectory()) continue;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
-      if (day < cutoffDay) fs.rmSync(dir, { recursive: true, force: true });
+      if (st.isDirectory()) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(entry)) continue;
+        if (entry < cutoffDay) fs.rmSync(full, { recursive: true, force: true });
+      } else if (st.isFile()) {
+        const m = /^(\d{4}-\d{2}-\d{2})_.*\.(jsonl|json)$/.exec(entry);
+        if (m && m[1] < cutoffDay) fs.rmSync(full, { force: true });
+      }
     }
   }
 }

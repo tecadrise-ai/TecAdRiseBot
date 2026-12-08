@@ -81,7 +81,17 @@ export function WorkflowCard({ run, compact = false }: Props) {
           Workflow · {run.workflowName} <span className="wf-ver">v{run.version}</span>
           {run.runnerModel ? <span className="wf-ver"> · Runner: {run.runnerModel.replace(/ · /g, ' ')}</span> : null}
         </span>
-        <span className={`wf-state wf-state-${run.state}`}>{STATE_LABEL[run.state]}</span>
+        <div className="wf-head-right">
+          <button
+            type="button"
+            className="wf-traces-btn"
+            title="Open runner traces folder"
+            onClick={() => void window.tecapi.agents.openTraces(run.runnerAgentId)}
+          >
+            Traces
+          </button>
+          <span className={`wf-state wf-state-${run.state}`}>{STATE_LABEL[run.state]}</span>
+        </div>
       </div>
       <div className="wf-sub">
         {fmtTime(run.createdAt)}

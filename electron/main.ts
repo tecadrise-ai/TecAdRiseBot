@@ -287,6 +287,13 @@ function registerIpc() {
     return { ok: !err, error: err || undefined };
   });
 
+  ipcMain.handle('agents:openTraces', async (_e, id: string) => {
+    const p = path.join(db.agentWorkspaceDataPath(String(id || '')), 'trace');
+    fs.mkdirSync(p, { recursive: true });
+    const err = await shell.openPath(p);
+    return { ok: !err, error: err || undefined };
+  });
+
   ipcMain.handle('messages:list', (_e, agentId: string) => db.listMessages(agentId));
   ipcMain.handle('messages:clear', async (_e, agentId: string) => {
     await cancelAgentRun(agentId);

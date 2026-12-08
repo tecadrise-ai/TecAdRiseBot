@@ -83,6 +83,8 @@ const api = {
       ipcRenderer.invoke('agents:registerMcp', id) as Promise<{ ok: boolean; error?: string; note?: string }>,
     openWorkspace: (id: string) =>
       ipcRenderer.invoke('agents:openWorkspace', id) as Promise<{ ok: boolean; error?: string }>,
+    openTraces: (id: string) =>
+      ipcRenderer.invoke('agents:openTraces', id) as Promise<{ ok: boolean; error?: string }>,
   },
   messages: {
     list: (agentId: string): Promise<ChatMessage[]> =>

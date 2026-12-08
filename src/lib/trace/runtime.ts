@@ -53,11 +53,11 @@ export function agentTraceDir(agentId: string, baseDir?: string): string {
 }
 
 export function traceUnitDir(scope: TraceScope): string {
-  return path.join(agentTraceDir(scope.agentId, scope.baseDir), dateFolder(scope.createdAt), scope.unitId);
+  return agentTraceDir(scope.agentId, scope.baseDir);
 }
 
 function jsonlPath(scope: TraceScope): string {
-  return path.join(traceUnitDir(scope), 'run.jsonl');
+  return path.join(traceUnitDir(scope), `${dateFolder(scope.createdAt)}_${scope.unitId}.jsonl`);
 }
 
 function secretsList(): string[] {

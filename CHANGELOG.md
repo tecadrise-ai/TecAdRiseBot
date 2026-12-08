@@ -6,6 +6,18 @@ Internal deploy steps stay on this machine in the gitignored `release/` folder. 
 
 ## [Unreleased]
 
+## [0.1.10] — 2026-12-08
+
+### Added
+
+- Host `routine_list` / `routine_save` / `routine_delete` so agents can schedule workflows (`interval:1h`, cron, or loop)
+- Host prompt names exact workflow_save check types and routine_save payload
+- Run button next to Edit in Workflows; Traces button next to the run status badge
+
+### Changed
+
+- Agent traces are flat `YYYY-MM-DD_<id>.jsonl` files in `workspaces/<agent>/trace/` (no nested date folders)
+
 ## [0.1.9] — 2026-12-07
 
 ### Added
@@ -77,7 +89,8 @@ Keys stay in `secrets.bin`.
 - Settings → Updates checks tecadrise.ai for a newer installer
 - Publish only when the git tag matches the exe
 
-[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.9...HEAD
+[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.10...HEAD
+[0.1.10]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.10
 [0.1.9]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.9
 [0.1.8]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.8
 [0.1.7]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.7

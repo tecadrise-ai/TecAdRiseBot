@@ -323,11 +323,11 @@ async function drain(runId: string) {
 
 function jsonlFor(runId: string): string {
   const run = JSON.parse(String(runs.get(runId)?.run_json || '{}')) as { runnerAgentId: string; createdAt: number };
-  return path.join(userData, 'workspaces', run.runnerAgentId, 'trace', dateFolder(run.createdAt), runId, 'run.jsonl');
+  return path.join(userData, 'workspaces', run.runnerAgentId, 'trace', `${dateFolder(run.createdAt)}_${runId}.jsonl`);
 }
 
 function summaryFor(runId: string): string {
-  return path.join(path.dirname(jsonlFor(runId)), 'run_summary.json');
+  return jsonlFor(runId).replace(/\.jsonl$/, '.summary.json');
 }
 
 beforeEach(() => {

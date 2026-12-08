@@ -33,15 +33,15 @@ export function clearWorkflowTraceLive(): void {
 }
 
 function runDir(run: WorkflowRun, baseDir: string): string {
-  return path.join(agentTraceDir(run.runnerAgentId, baseDir), dateFolder(run.createdAt), run.id);
+  return agentTraceDir(run.runnerAgentId, baseDir);
 }
 
 function jsonlPath(run: WorkflowRun, baseDir: string): string {
-  return path.join(runDir(run, baseDir), 'run.jsonl');
+  return path.join(runDir(run, baseDir), `${dateFolder(run.createdAt)}_${run.id}.jsonl`);
 }
 
 function summaryPath(run: WorkflowRun, baseDir: string): string {
-  return path.join(runDir(run, baseDir), 'run_summary.json');
+  return path.join(runDir(run, baseDir), `${dateFolder(run.createdAt)}_${run.id}.summary.json`);
 }
 
 function ensureLive(run: WorkflowRun, baseDir: string, secrets: string[]): LiveRun {

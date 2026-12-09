@@ -32,6 +32,7 @@
 - [Features](#features)
 - [Architecture](#architecture)
 - [How a step workflow runs](#how-a-step-workflow-runs)
+- [Sandbox microVM isolation](#sandbox-microvm-isolation)
 - [Tech stack](#tech-stack)
 - [Getting started](#getting-started)
 - [Configuration](#configuration)
@@ -119,6 +120,23 @@ flowchart LR
 A step fails for good only after its max tries; skippable steps can be skipped. The Runner always does the work, and the Owner only reviews and fixes.
 
 ![Workflows map](docs/screenshots/workflows-diagram.png)
+
+## Sandbox microVM isolation
+
+Agents can run inside their own isolated Linux **Cloud Hypervisor microVM** via [sandbox-mcp](https://github.com/tecadrise-ai/sandbox-mcp) instead of running commands on your Windows PC.
+
+```mermaid
+flowchart LR
+    A["Sandboxed agent"] -- "tecadrise-sandbox<br/>(pinned TLS + Bearer)" --> VM["Linux microVM<br/>/workspace · /workspace/.sbx/keys.env"]
+    A -- "host MCP" --> Conn["Connected apps<br/>GitHub, Zoho, AgentMail, …"]
+    A -. "blocked" .-> Win["Windows host<br/>shell & filesystem"]
+```
+
+- **Hard OS isolation:** When Sandbox mode is **ON** for an agent, local Windows shell and filesystem tools are disabled (Cursor SDK `disallowedTools` + `tecadrise-host` omits `shell`, `list_dir`, `read_file`, `write_file`). All command execution and file work goes through `tecadrise-sandbox` inside the microVM.
+- **Per-agent resources & persistence:** Pick the guest image, vCPU, RAM, idle auto-stop, and toggle **Internet access** on or off in **Agent settings → Sandbox**. Files in `/workspace` persist between runs; resetting the image gives a fresh root disk while keeping `/workspace`.
+- **Scoped secrets:** `secrets.bin` is never exposed to the VM. Only the specific keys you pick under **Allowed keys** are written to `/workspace/.sbx/keys.env` (`source /workspace/.sbx/keys.env`). Agent tokens and the pinned self-signed TLS certificate stay in the Electron main process (`secrets.bin`).
+- **Connectors still work:** Connected apps (GitHub, Zoho Mail, AgentMail, Canva, ElevenLabs, Fal.ai, etc.), routines, workflows, and inter-bot messaging stay available while the agent is sandboxed. A green **Sandbox** badge appears in the chat header whenever isolation is active.
+- **Setup:** Configure the server address, SHA-256 TLS fingerprint, and admin key once in **Settings → Connectors → Sandbox MCP**, then register individual agents in **Agent settings → Sandbox**. Deleting an agent automatically unregisters its VM and token.
 
 ## Tech stack
 
@@ -266,7 +284,8 @@ The usage table is counted locally from saved replies; your provider still bills
 ## Security
 
 - Electron `contextIsolation: true`, `nodeIntegration: false`, preload bridge only (`window.tecapi`)
-- API keys stored with Electron `safeStorage` in `secrets.bin`, never in the database
+- API keys and sandbox tokens stored with Electron `safeStorage` in `secrets.bin`, never in the database
+- Optional per-agent Cloud Hypervisor microVM isolation via [sandbox-mcp](https://github.com/tecadrise-ai/sandbox-mcp): pinned TLS fingerprint, Windows shell/file tools disabled while active, and scoped secrets via `/workspace/.sbx/keys.env`
 - The control plane binds `127.0.0.1` only and has no authentication, so never expose port `8787` outside your PC
 
 ## License

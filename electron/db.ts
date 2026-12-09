@@ -7,6 +7,11 @@ import { app } from 'electron';
 import { AGENT_BADGE_COLORS } from '../src/lib/agentColors';
 import { DEFAULT_AGENT_SOUL } from '../src/lib/soul';
 import { parseMessageUsage } from '../src/lib/usage';
+import {
+  bundledDefaultsCandidates,
+  resolveBundledDefaultsDir,
+  seedBundledSkills as seedSkillFolders,
+} from '../src/lib/seedSkills';
 
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
@@ -816,27 +821,17 @@ export function ensureMemoryDir(userDataPath?: string): string {
 }
 
 function bundledDefaultsDir(): string {
-  return path.join(process.env.APP_ROOT || path.join(__dirname, '..'), 'defaults');
+  const appRoot = process.env.APP_ROOT || path.join(__dirname, '..');
+  const resourcesPath = typeof process.resourcesPath === 'string' ? process.resourcesPath : '';
+  const found = resolveBundledDefaultsDir(bundledDefaultsCandidates({ appRoot, resourcesPath }));
+  return found || path.join(appRoot, 'defaults');
 }
 
 function seedBundledSkills(userSkillsDir: string): void {
-  const srcRoot = path.join(bundledDefaultsDir(), 'skills');
-  if (!fs.existsSync(srcRoot)) return;
-  let entries: fs.Dirent[] = [];
   try {
-    entries = fs.readdirSync(srcRoot, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const ent of entries) {
-    if (!ent.isDirectory() || ent.name.startsWith('.')) continue;
-    const dest = path.join(userSkillsDir, ent.name);
-    if (fs.existsSync(path.join(dest, 'SKILL.md'))) continue;
-    try {
-      fs.cpSync(path.join(srcRoot, ent.name), dest, { recursive: true });
-    } catch {
-      /* ignore */
-    }
+    seedSkillFolders(path.join(bundledDefaultsDir(), 'skills'), userSkillsDir);
+  } catch (e) {
+    console.error('[TecAdRiseBot] failed to seed bundled skills', e);
   }
 }
 

@@ -348,8 +348,8 @@ export default function App() {
     await window.tecapi.chat.stop(selectedId);
   }, [selectedId]);
 
-  const [agentSettingsTab, setAgentSettingsTab] = useState<'general' | 'routines' | 'workflows' | 'mcp'>('general');
-  const openAgentSettings = useCallback((tab: 'general' | 'routines' | 'workflows' | 'mcp' = 'general') => {
+  const [agentSettingsTab, setAgentSettingsTab] = useState<'general' | 'routines' | 'workflows' | 'mcp' | 'sandbox'>('general');
+  const openAgentSettings = useCallback((tab: 'general' | 'routines' | 'workflows' | 'mcp' | 'sandbox' = 'general') => {
     setAgentSettingsTab(tab);
     setAgentSettingsOpen(true);
   }, []);

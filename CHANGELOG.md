@@ -6,6 +6,20 @@ Internal deploy steps stay on this machine in the gitignored `release/` folder. 
 
 ## [Unreleased]
 
+## [0.1.11] — 2026-12-09
+
+### Added
+
+- Sandbox MCP connector (Settings → Connectors → Sandbox MCP) with pinned TLS fingerprint verification and admin key in `secrets.bin`
+- Per-agent Sandbox tab (Agent settings → Sandbox) to register and configure isolated Cloud Hypervisor Linux microVMs (image, vCPU, RAM, idle stop, internet access, scoped allowed keys written to `/workspace/.sbx/keys.env`, reset image, unregister)
+- Forced sandbox isolation when Sandbox is ON: local Windows shell and file tools are disabled while `tecadrise-sandbox` microVM tools, connected apps (GitHub, Zoho, etc.), and host tools stay available
+- Green Sandbox indicator badge in the chat header when an agent runs in Sandbox mode
+- Automatic sandbox unregister when deleting an agent; updated `tecadrisebot` skill with Sandbox guidance
+
+### Fixed
+
+- Packaged Windows installers now reliably seed bundled default skills (`tecadrisebot`, `memory-management`) into App data on both fresh installs and upgrades
+
 ## [0.1.10] — 2026-12-08
 
 ### Added
@@ -89,7 +103,8 @@ Keys stay in `secrets.bin`.
 - Settings → Updates checks tecadrise.ai for a newer installer
 - Publish only when the git tag matches the exe
 
-[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.10...HEAD
+[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.11...HEAD
+[0.1.11]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.11
 [0.1.10]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.10
 [0.1.9]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.9
 [0.1.8]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.8

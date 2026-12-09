@@ -4,6 +4,7 @@ import { ModalBackdrop } from './ModalBackdrop';
 import { MenuSelect } from './MenuSelect';
 import { TaskModeFields, type TaskMode } from './TaskModeFields';
 import { WorkflowsPanel } from './WorkflowsPanel';
+import { SandboxPanel } from './SandboxPanel';
 import { normalizeSettings } from '../lib/workflow/definition';
 import { ScheduleBuilder } from './ScheduleBuilder';
 import { AGENT_BADGE_COLORS } from '../lib/agentColors';
@@ -33,7 +34,7 @@ import {
   type AgentRuntime,
 } from '../lib/byok';
 
-type SettingsTab = 'general' | 'routines' | 'workflows' | 'mcp';
+type SettingsTab = 'general' | 'routines' | 'workflows' | 'mcp' | 'sandbox';
 
 type Props = {
   open: boolean;
@@ -346,6 +347,13 @@ export function AgentSettingsModal({ open, agent, initialTab = 'general', onClos
             onClick={() => setTab('mcp')}
           >
             MCP
+          </button>
+          <button
+            type="button"
+            className={tab === 'sandbox' ? 'active' : ''}
+            onClick={() => setTab('sandbox')}
+          >
+            Sandbox
           </button>
         </div>
 
@@ -754,6 +762,7 @@ export function AgentSettingsModal({ open, agent, initialTab = 'general', onClos
             </div>
           )}
 
+          {tab === 'sandbox' && agent && <SandboxPanel agentId={agent.id} />}
         </div>
 
         <div className="modal-footer">

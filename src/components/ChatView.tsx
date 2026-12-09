@@ -37,7 +37,7 @@ type Props = {
   onNeedWorkflowRun?: (runId: string) => void;
   onSend: (text: string, attachments: PendingAttachment[], role?: ChatRole) => Promise<void>;
   onStop: () => void | Promise<void>;
-  onOpenAgentSettings: (tab?: 'routines' | 'workflows') => void;
+  onOpenAgentSettings: (tab?: 'routines' | 'workflows' | 'sandbox') => void;
   onRename?: (name: string) => Promise<void>;
   ownerAgent?: Agent | null;
   userDataPath?: string;
@@ -515,7 +515,33 @@ export function ChatView({
 }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const [role, setRole] = useState<ChatRole>('runner');
+  const [sandboxActive, setSandboxActive] = useState(false);
   const effectiveRole: ChatRole = role;
+
+  useEffect(() => {
+    const id = agent?.id;
+    if (!id) {
+      setSandboxActive(false);
+      return;
+    }
+    let alive = true;
+    void window.tecapi.sandbox
+      .isActive(id)
+      .then((on) => {
+        if (alive) setSandboxActive(Boolean(on));
+      })
+      .catch(() => {
+        if (alive) setSandboxActive(false);
+      });
+    const off = window.tecapi.on('sandbox:changed', (payload) => {
+      const p = payload as { agentId?: string; active?: boolean } | null;
+      if (p && p.agentId === id) setSandboxActive(Boolean(p.active));
+    });
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [agent?.id]);
   /** Follow new output only while the user is at the bottom, so reading older messages is not interrupted. */
   const stickToBottom = useRef(true);
   const lastMessageId = messages[messages.length - 1]?.id;
@@ -575,6 +601,32 @@ export function ChatView({
           </div>
         </div>
         <div className="header-actions">
+          {sandboxActive ? (
+            <button
+              type="button"
+              className="sandbox-header-badge"
+              onClick={() => onOpenAgentSettings('sandbox')}
+              title="Sandbox isolation is ON — commands and files run in this agent's microVM"
+              aria-label="Sandbox mode active"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M12 3L4 6.5V12c0 5 3.4 8.7 8 10 4.6-1.3 8-5 8-10V6.5L12 3Z"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M9 12.2l2 2 4-4.2"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>Sandbox</span>
+            </button>
+          ) : null}
           <button
             type="button"
             className="icon-btn"

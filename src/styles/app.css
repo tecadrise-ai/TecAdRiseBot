@@ -2415,3 +2415,396 @@
 .bubble.streaming .bubble-text:empty::after {
   content: "";
 }
+
+/* On/off switch: a styled checkbox, left aligned (Sandbox tab). */
+.switch-toggle {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+.switch-toggle input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--border-strong);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.switch-toggle input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s;
+}
+.switch-toggle input:checked {
+  background: #1a1a1a;
+}
+.switch-toggle input:checked::after {
+  transform: translateX(14px);
+}
+.switch-toggle input:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Allowed keys chips (Sandbox tab). */
+.key-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.key-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--bg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: var(--text);
+}
+.key-chip.missing {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.key-chip button {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.key-chip button:hover {
+  background: var(--border);
+}
+.key-chips-add {
+  width: 150px;
+}
+
+/* Sandbox tab layout (Agent Settings -> Sandbox). */
+.sbx-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sbx-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.sbx-hero-copy {
+  min-width: 0;
+  flex: 1;
+}
+.sbx-hero-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sbx-hero-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sbx-hero-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.sbx-hero-sub code,
+.sbx-card-foot code,
+.sbx-danger-desc code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--text);
+}
+.sbx-link {
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.sbx-link:hover {
+  opacity: 0.75;
+}
+.sbx-hero-toggle {
+  flex: none;
+  align-self: center;
+}
+.sbx-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.sbx-badge.running {
+  background: #dcfce7;
+  color: #166534;
+}
+.sbx-badge.ready {
+  background: #e0f2fe;
+  color: #075985;
+}
+.sbx-badge.muted {
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--text-secondary);
+}
+
+.sbx-alert {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  border: 1px solid var(--border);
+}
+.sbx-alert-warn {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+.sbx-alert-danger {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.sbx-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+}
+.sbx-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+}
+.sbx-card-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sbx-card-note {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sbx-grid {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.5fr) repeat(3, minmax(84px, 1fr));
+  gap: 10px;
+}
+.sbx-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.sbx-field > span {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.sbx-field input {
+  width: 100%;
+  height: 34px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  padding: 0 10px;
+  outline: none;
+  background: #fff;
+  color: var(--text);
+  font-size: 13px;
+}
+.sbx-field input:focus {
+  border-color: #1a1a1a;
+}
+.sbx-field input.sbx-readonly {
+  background: var(--bg);
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.sbx-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.sbx-toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sbx-toggle-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+.sbx-toggle-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.sbx-empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.sbx-card-foot {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.sbx-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sbx-status-slot {
+  min-width: 0;
+  flex: 1;
+}
+.sbx-action-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.sbx-card.sbx-danger {
+  border-color: rgba(209, 67, 67, 0.25);
+  background: #fffafa;
+  gap: 0;
+}
+.sbx-card.sbx-danger .sbx-card-head {
+  padding-bottom: 10px;
+}
+.sbx-card.sbx-danger .sbx-card-head h3 {
+  color: #991b1b;
+}
+.sbx-danger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid rgba(209, 67, 67, 0.14);
+}
+.sbx-danger-row:last-child {
+  padding-bottom: 2px;
+}
+.sbx-danger-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.sbx-danger-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+.sbx-danger-desc {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+.sbx-danger-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.sbx-reset-select {
+  width: 130px;
+}
+.sbx-danger-outline {
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  background: #fff;
+  color: #b91c1c;
+  border: 1px solid rgba(185, 28, 28, 0.35);
+  white-space: nowrap;
+}
+.sbx-danger-outline:hover:not(:disabled) {
+  background: #fef2f2;
+  border-color: rgba(185, 28, 28, 0.6);
+}
+.sbx-danger-outline:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Green Sandbox mode badge in ChatView header. */
+.sandbox-header-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid #86efac;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sandbox-header-badge:hover {
+  background: #bbf7d0;
+}

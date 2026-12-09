@@ -13,6 +13,7 @@ import {
   connectFal,
   connectElevenlabs,
   connectGithub,
+  connectSandbox,
   connectTreg,
   disconnectAgentmail,
   disconnectCanva,
@@ -20,16 +21,28 @@ import {
   disconnectFal,
   disconnectElevenlabs,
   disconnectGithub,
+  disconnectSandbox,
   disconnectTreg,
   disconnectZoho,
   listConnectors,
   migrateTregFromMcpJson,
   revealConnectorField,
+  sandboxAdminKey,
+  sandboxAllowedKeys,
+  sandboxEnabled,
+  sandboxServer,
+  sandboxToken,
   saveConnectorField,
+  setSandboxAllowedKeys,
+  setSandboxEnabled,
+  setSandboxToken,
   setZohoMailMcp,
 } from './connectors';
+import { sandboxAgents } from './sandboxAgent';
+import { callSandboxTool } from './sandboxMcp';
+import { clearSandboxKeyPushed, configureSandboxProxy, isSandboxActive } from './sandboxProxy';
 import { connectZoho, zohoMailMcp } from './zohoMail';
-import { listModels, runAgentTurn, cancelAgentRun, isAgentBusy, listBusyAgentIds, readSystemPrompt, writeSystemPrompt, readSystemMemory, writeSystemMemory, cleanupLegacyControlPlaneFiles, dropAgentHandle, registerAgentMcp, readGlobalMcpJson, registerGlobalMcp, readArchitecture } from './agentRunner';
+import { broadcastUi, listModels, runAgentTurn, cancelAgentRun, isAgentBusy, listBusyAgentIds, readSystemPrompt, writeSystemPrompt, readSystemMemory, writeSystemMemory, cleanupLegacyControlPlaneFiles, dropAgentHandle, registerAgentMcp, readGlobalMcpJson, registerGlobalMcp, readArchitecture } from './agentRunner';
 import { startScheduler, stopScheduler } from './scheduler';
 import { startHttpApi, stopHttpApi, getHttpApiInfo } from './httpApi';
 import { configureControlPlane, getBaseUrl, sendInterbot } from './controlPlane';
@@ -253,6 +266,7 @@ function registerIpc() {
     if (String(id) === 'context') return connectContext(opts || {});
     if (String(id) === 'github') return connectGithub(opts || {});
     if (String(id) === 'fal') return connectFal(opts || {});
+    if (String(id) === 'sandbox') return connectSandbox(opts || {});
     if (String(id) === 'elevenlabs') return connectElevenlabs();
     return { ok: false, error: 'Unknown connector' };
   });
@@ -264,6 +278,7 @@ function registerIpc() {
     if (String(id) === 'context') return disconnectContext();
     if (String(id) === 'github') return disconnectGithub();
     if (String(id) === 'fal') return disconnectFal();
+    if (String(id) === 'sandbox') return disconnectSandbox();
     if (String(id) === 'elevenlabs') return disconnectElevenlabs();
     return { ok: false, error: 'Unknown connector' };
   });
@@ -275,8 +290,87 @@ function registerIpc() {
     clearConnectorField(String(id), String(field))
   );
 
+  // Per-agent sandbox registration. Tokens stay in secrets.bin; the renderer only sees state.
+  const sandbox = sandboxAgents({
+    server: sandboxServer,
+    adminKey: sandboxAdminKey,
+    getToken: sandboxToken,
+    setToken: setSandboxToken,
+    getEnabled: sandboxEnabled,
+    setEnabled: setSandboxEnabled,
+    secretNames: secrets.agentSecretNames,
+    secretValues: secrets.getEnvMap,
+    getAllowed: sandboxAllowedKeys,
+    setAllowed: setSandboxAllowedKeys,
+    call: callSandboxTool,
+  });
+  const notifySandbox = (agentId: string) => {
+    clearSandboxKeyPushed(agentId);
+    dropAgentHandle(agentId);
+    broadcastUi('sandbox:changed', { agentId, active: isSandboxActive(agentId) }, mainWindow);
+  };
+  configureSandboxProxy({
+    getBaseUrl,
+    hasAgent: (id) => Boolean(db.getAgent(id)),
+    server: sandboxServer,
+    getToken: sandboxToken,
+    getEnabled: sandboxEnabled,
+    getAllowed: sandboxAllowedKeys,
+    pushKeys: (id) => sandbox.pushKeys(id),
+  });
+  ipcMain.handle('sandbox:isActive', (_e, agentId: string) => isSandboxActive(String(agentId)));
+  ipcMain.handle('sandbox:state', (_e, agentId: string) => sandbox.state(String(agentId)));
+  ipcMain.handle('sandbox:images', () => sandbox.images());
+  ipcMain.handle('sandbox:keys', (_e, agentId: string) => sandbox.keys(String(agentId)));
+  ipcMain.handle('sandbox:saveKeys', async (_e, agentId: string, names: unknown) => {
+    const id = String(agentId);
+    clearSandboxKeyPushed(id);
+    return sandbox.saveKeys(id, Array.isArray(names) ? names.map(String) : []);
+  });
+  ipcMain.handle('sandbox:register', async (_e, agentId: string, s) => {
+    const id = String(agentId);
+    const r = await sandbox.register(id, s);
+    notifySandbox(id);
+    return r;
+  });
+  ipcMain.handle('sandbox:save', (_e, agentId: string, s) => sandbox.save(String(agentId), s));
+  ipcMain.handle('sandbox:newToken', async (_e, agentId: string) => {
+    const id = String(agentId);
+    const r = await sandbox.newToken(id);
+    notifySandbox(id);
+    return r;
+  });
+  ipcMain.handle('sandbox:unregister', async (_e, agentId: string) => {
+    const id = String(agentId);
+    const r = await sandbox.unregister(id);
+    notifySandbox(id);
+    return r;
+  });
+  ipcMain.handle('sandbox:resetImage', async (_e, agentId: string, image: string) => {
+    const id = String(agentId);
+    clearSandboxKeyPushed(id);
+    return sandbox.resetImage(id, String(image ?? ''));
+  });
+  ipcMain.handle('sandbox:setEnabled', async (_e, agentId: string, on: boolean) => {
+    const id = String(agentId);
+    const r = await sandbox.setEnabled(id, Boolean(on));
+    notifySandbox(id);
+    return r;
+  });
+
   ipcMain.handle('agents:delete', async (_e, id: string) => {
     await cancelAgentRun(id);
+    if (sandboxToken(id)) {
+      try {
+        await sandbox.unregister(id);
+      } catch {
+        /* best-effort if server is unreachable */
+      }
+      setSandboxToken(id, '');
+      setSandboxEnabled(id, false);
+      setSandboxAllowedKeys(id, []);
+      notifySandbox(id);
+    }
     db.deleteAgent(id);
     return { ok: true };
   });

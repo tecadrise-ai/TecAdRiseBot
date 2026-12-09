@@ -16,6 +16,8 @@ const SERVER_LABEL: Record<string, string> = {
   falai: 'Fal',
   tecadrise_host: 'Host',
   'tecadrise-host': 'Host',
+  tecadrise_sandbox: 'Sandbox',
+  'tecadrise-sandbox': 'Sandbox',
   tecadrise_workflows: 'Workflow',
   'tecadrise-workflows': 'Workflow',
 };

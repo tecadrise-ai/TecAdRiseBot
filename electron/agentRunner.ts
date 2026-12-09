@@ -18,6 +18,7 @@ import { parseMcpJson, mergeMcpServers, mcpJsonFromServers, type McpServers } fr
 import { buildHostSystemPrompt } from '../src/lib/promptHost.ts';
 import { labelsFromUnknown, mergeUsed } from '../src/lib/usedHoldings.ts';
 import { hostMcpExtras } from './hostMcp.ts';
+import { isSandboxActive, sandboxMcpExtras } from './sandboxProxy.ts';
 import { runWithTrace, traceEnd, traceLlm, traceStart, traceTool } from './trace/write.ts';
 import { continuePrompt, MAX_AUTO_CONTINUE, shouldResumeTurn } from '../src/lib/autoContinue.ts';
 import { applyTodoCallToList, parseNumberedTasks, todoCallFromDelta, type TodoCall, type TodoItem } from '../src/lib/todos.ts';
@@ -650,6 +651,7 @@ async function getHandle(
   const modelSel = toSdkModel(agent.model || DEFAULT_MODEL_ID, agent.config, modelCatalog);
   const mcpServers = pinnedMcp ?? (await mcpServersForAgent(agent.config, cwd, extraMcp));
   const local = localAgentOpts(cwd, extraDirs);
+  const sandboxOn = isSandboxActive(agent.id);
 
   const handle = (await Agent.create({
     apiKey,
@@ -657,6 +659,9 @@ async function getHandle(
     model: modelSel,
     mcpServers: mcpServers as never,
     local,
+    ...(sandboxOn
+      ? { disallowedTools: ['shell', 'read', 'edit', 'grep', 'glob', 'ls', 'delete', 'task'] }
+      : {}),
     ...(systemPrompt ? { systemPrompt } : {}),
   })) as unknown as CursorAgent;
 
@@ -851,13 +856,17 @@ async function runAgentTurnInner(opts: {
 }): Promise<TurnResult> {
   const baseAgent = db.getAgent(opts.agentId);
   if (!baseAgent) throw new Error('Agent not found');
+  const sandboxOn = isSandboxActive(baseAgent.id);
   const extras = opts.extras?.noAugment
     ? opts.extras
     : mergeExtras(
         { extraDirs: [db.ensureSkillsDir()] },
         mergeExtras(
           hostMcpExtras(baseAgent.id),
-          mergeExtras(turnAugmenter?.(baseAgent, { userText: opts.userText, source: opts.source }), opts.extras)
+          mergeExtras(
+            sandboxMcpExtras(baseAgent.id),
+            mergeExtras(turnAugmenter?.(baseAgent, { userText: opts.userText, source: opts.source }), opts.extras)
+          )
         )
       );
   const agent = withExtras(baseAgent, extras);
@@ -993,6 +1002,7 @@ async function runAgentTurnInner(opts: {
     memory: readSystemMemory(),
     extraSystem: [runtime === RUNTIME_BYOK ? BYOK_MCP_HINT : '', extras?.extraSystem || ''].filter(Boolean).join('\n\n'),
     checklist: extras?.checklistBlock,
+    sandboxActive: sandboxOn,
   });
 
   const turnPrompt = [recoveredChat, userBody ? `User:\n${userBody}` : ''].filter(Boolean).join('\n\n');

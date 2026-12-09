@@ -7,7 +7,20 @@ import { unpackAssistantBody } from '../src/lib/assistantBody';
 import { formatModelLabel, cheapDefaultConfig, shouldRecreateSdkAgent } from '../src/lib/modelOptions';
 import { startFromRoutine } from './workflows/service';
 import { workflowRunsDir } from './workflows/traceFiles';
-import { listConnectors } from './connectors';
+import {
+  listConnectors,
+  sandboxAdminKey,
+  sandboxAllowedKeys,
+  sandboxEnabled,
+  sandboxServer,
+  sandboxToken,
+  setSandboxAllowedKeys,
+  setSandboxEnabled,
+  setSandboxToken,
+} from './connectors';
+import { sandboxAgents } from './sandboxAgent';
+import { callSandboxTool } from './sandboxMcp';
+import { clearSandboxKeyPushed } from './sandboxProxy';
 
 export const DEFAULT_API_PORT = 8787;
 export const APP_NAME = 'TecAdRiseBot';
@@ -214,6 +227,31 @@ export function updateAgent(
 
 export async function deleteAgent(id: string) {
   await cancelAgentRun(id);
+  if (sandboxToken(id)) {
+    const sbx = sandboxAgents({
+      server: sandboxServer,
+      adminKey: sandboxAdminKey,
+      getToken: sandboxToken,
+      setToken: setSandboxToken,
+      getEnabled: sandboxEnabled,
+      setEnabled: setSandboxEnabled,
+      secretNames: secrets.agentSecretNames,
+      secretValues: secrets.getEnvMap,
+      getAllowed: sandboxAllowedKeys,
+      setAllowed: setSandboxAllowedKeys,
+      call: callSandboxTool,
+    });
+    try {
+      await sbx.unregister(id);
+    } catch {
+      /* best-effort if server is unreachable */
+    }
+    setSandboxToken(id, '');
+    setSandboxEnabled(id, false);
+    setSandboxAllowedKeys(id, []);
+    clearSandboxKeyPushed(id);
+    broadcastUi('sandbox:changed', { agentId: id, active: false }, getMainWindow?.());
+  }
   db.deleteAgent(id);
   return { ok: true };
 }

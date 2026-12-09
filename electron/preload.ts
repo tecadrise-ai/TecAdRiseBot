@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { Workflow, WorkflowRun } from '../src/lib/workflow/types';
+import type { SandboxEditable, SandboxKeys, SandboxResult, SandboxSettings, SandboxState } from './sandboxAgent';
 
 export type Agent = {
   id: string;
@@ -139,9 +140,13 @@ const api = {
         clientSecretMask?: string;
         hasToken?: boolean;
         org?: string;
+        url?: string;
+        hasUrl?: boolean;
+        hasFingerprint?: boolean;
+        hasAdminKey?: boolean;
       }>
     > => ipcRenderer.invoke('connectors:list'),
-    connect: (id: string, opts?: Record<string, string>): Promise<{ ok: boolean; error?: string }> =>
+    connect: (id: string, opts?: Record<string, string>): Promise<{ ok: boolean; error?: string; message?: string }> =>
       ipcRenderer.invoke('connectors:connect', id, opts),
     disconnect: (id: string): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke('connectors:disconnect', id),
@@ -150,6 +155,23 @@ const api = {
       ipcRenderer.invoke('connectors:saveField', id, field, value),
     clearField: (id: string, field: string): Promise<{ ok: true }> =>
       ipcRenderer.invoke('connectors:clearField', id, field),
+  },
+  sandbox: {
+    isActive: (agentId: string): Promise<boolean> => ipcRenderer.invoke('sandbox:isActive', agentId),
+    state: (agentId: string): Promise<SandboxState> => ipcRenderer.invoke('sandbox:state', agentId),
+    images: (): Promise<SandboxResult> => ipcRenderer.invoke('sandbox:images'),
+    keys: (agentId: string): Promise<SandboxKeys> => ipcRenderer.invoke('sandbox:keys', agentId),
+    saveKeys: (agentId: string, names: string[]): Promise<SandboxResult> =>
+      ipcRenderer.invoke('sandbox:saveKeys', agentId, names),
+    register: (agentId: string, s: SandboxSettings): Promise<SandboxResult> =>
+      ipcRenderer.invoke('sandbox:register', agentId, s),
+    save: (agentId: string, s: SandboxEditable): Promise<SandboxResult> => ipcRenderer.invoke('sandbox:save', agentId, s),
+    newToken: (agentId: string): Promise<SandboxResult> => ipcRenderer.invoke('sandbox:newToken', agentId),
+    unregister: (agentId: string): Promise<SandboxResult> => ipcRenderer.invoke('sandbox:unregister', agentId),
+    resetImage: (agentId: string, image: string): Promise<SandboxResult> =>
+      ipcRenderer.invoke('sandbox:resetImage', agentId, image),
+    setEnabled: (agentId: string, on: boolean): Promise<SandboxResult> =>
+      ipcRenderer.invoke('sandbox:setEnabled', agentId, on),
   },
   secrets: {
     envList: (): Promise<Array<{ name: string; masked: string }>> => ipcRenderer.invoke('secrets:env-list'),
@@ -266,6 +288,7 @@ const api = {
       'workflow:run',
       'workflow:list-changed',
       'ui:show-connector',
+      'sandbox:changed',
     ];
     if (!allowed.includes(channel)) return () => undefined;
     const wrapped = (_: Electron.IpcRendererEvent, ...args: unknown[]) => listener(...args);

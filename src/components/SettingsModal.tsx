@@ -143,6 +143,10 @@ type ConnectorRow = {
   clientSecretMask?: string;
   hasToken?: boolean;
   org?: string;
+  url?: string;
+  hasUrl?: boolean;
+  hasFingerprint?: boolean;
+  hasAdminKey?: boolean;
 };
 
 function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
@@ -166,6 +170,11 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
   const [showCtx, setShowCtx] = useState(false);
   const [falKey, setFalKey] = useState('');
   const [showFal, setShowFal] = useState(false);
+  const [sbxUrl, setSbxUrl] = useState('');
+  const [sbxFp, setSbxFp] = useState('');
+  const [showSbxFp, setShowSbxFp] = useState(false);
+  const [sbxAdmin, setSbxAdmin] = useState('');
+  const [showSbxAdmin, setShowSbxAdmin] = useState(false);
   const [ghClientId, setGhClientId] = useState('');
   const [ghSecret, setGhSecret] = useState('');
   const [showGhId, setShowGhId] = useState(false);
@@ -197,8 +206,18 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
   const ctxRow = rows.find((r) => r.id === 'context');
   const falRow = rows.find((r) => r.id === 'fal');
   const ghRow = rows.find((r) => r.id === 'github');
+  const sbxRow = rows.find((r) => r.id === 'sandbox');
+  useEffect(() => {
+    setSbxUrl(sbxRow?.url || '');
+  }, [sbxRow?.url]);
   const extra = (id: string) =>
-    id === 'zoho' || id === 'treg' || id === 'agentmail' || id === 'context' || id === 'github' || id === 'fal';
+    id === 'zoho' ||
+    id === 'treg' ||
+    id === 'agentmail' ||
+    id === 'context' ||
+    id === 'github' ||
+    id === 'fal' ||
+    id === 'sandbox';
   useEffect(() => {
     if (zohoRow?.dc) setZohoDc(zohoRow.dc);
   }, [zohoRow?.dc]);
@@ -265,6 +284,8 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
               ? 'Saving Context.dev key…'
               : id === 'fal'
                 ? 'Saving Fal.ai key…'
+                : id === 'sandbox'
+                ? 'Testing sandbox-mcp connection…'
                 : id === 'github'
                 ? 'Browser opened. Approve GitHub, then this page will update.'
                 : id === 'elevenlabs'
@@ -284,6 +305,11 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
                 ? { apiKey: ctxKey }
                 : id === 'fal'
                   ? { apiKey: falKey }
+                  : id === 'sandbox'
+                  ? {
+                      ...(sbxUrl.trim() ? { url: sbxUrl } : {}),
+                      ...(sbxFp.trim() ? { fingerprint: sbxFp } : {}),
+                    }
                   : id === 'github'
                   ? { clientId: ghClientId, clientSecret: ghSecret }
                   : undefined
@@ -299,6 +325,8 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
                 ? 'Context.dev connected. All agents get scrape and search tools on the next turn.'
                 : id === 'fal'
                   ? 'Fal.ai connected. All agents get Fal run / TTS tools on the next turn. The host sends the key.'
+                  : id === 'sandbox'
+                  ? `Sandbox MCP: ${res.message || 'connected'} Address and certificate saved.`
                   : id === 'github'
                   ? 'GitHub connected. All agents get repo tools on the next turn.'
                   : id === 'elevenlabs'
@@ -323,6 +351,10 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
       if (res.ok && id === 'context') {
         setCtxKey('');
         setShowCtx(false);
+      }
+      if (res.ok && id === 'sandbox') {
+        setSbxFp('');
+        setShowSbxFp(false);
       }
       if (res.ok && id === 'fal') {
         setFalKey('');
@@ -362,6 +394,7 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
       <p className="hint">
         Global for every agent. Canva, Zoho, GitHub and ElevenLabs open the vendor site in your browser.
         Treg, AgentMail, Context.dev and Fal.ai use a saved token. Tokens stay in secrets.bin, not in MCP JSON.
+        Sandbox MCP uses your server address and its TLS fingerprint.
         Agents call show_connector; this pane opens when an app is off.
       </p>
       {rows.map((r) => (
@@ -434,6 +467,13 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
                     if (r.id === 'fal') {
                       setFalKey('');
                       setShowFal(false);
+                    }
+                    if (r.id === 'sandbox') {
+                      setSbxUrl('');
+                      setSbxFp('');
+                      setShowSbxFp(false);
+                      setSbxAdmin('');
+                      setShowSbxAdmin(false);
                     }
                     if (r.id === 'github') {
                       setGhClientId('');
@@ -982,6 +1022,229 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
                         }
                       >
                         Clear
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {r.id === 'sandbox' && open.sandbox ? (
+            <div className="connector-fields">
+              <p className="hint">
+                Your sandbox-mcp server. sandbox-mcp prints the address and TLS fingerprint when it starts. Test
+                connection checks HTTPS and the fingerprint, then pins the certificate. The admin key (printed once by
+                run-sandbox-mcp.sh) lets each agent register in its Sandbox tab; agent tokens are kept here, never shown.
+              </p>
+              <table className="keys-table">
+                <tbody>
+                  <tr>
+                    <td className="keys-name">Address</td>
+                    <td>
+                      <input
+                        type="text"
+                        value={sbxUrl}
+                        onChange={(e) => setSbxUrl(e.target.value)}
+                        autoComplete="off"
+                        placeholder="https://127.0.0.1:8765/mcp"
+                        spellCheck={false}
+                      />
+                    </td>
+                    <td />
+                    <td>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={!sbxUrl.trim() || sbxUrl.trim() === (sbxRow?.url || '')}
+                        onClick={() =>
+                          void (async () => {
+                            const res = await window.tecapi.connectors.saveField('sandbox', 'url', sbxUrl);
+                            setStatus(res.ok ? 'Saved. Press Test connection to pin the certificate.' : res.error || 'Save failed');
+                            if (res.ok) await refresh();
+                          })()
+                        }
+                      >
+                        Save
+                      </button>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() =>
+                          void (async () => {
+                            await window.tecapi.connectors.clearField('sandbox', 'url');
+                            setSbxUrl('');
+                            await refresh();
+                          })()
+                        }
+                      >
+                        Clear
+                      </button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="keys-name">TLS fingerprint</td>
+                    <td>
+                      <input
+                        type={showSbxFp ? 'text' : 'password'}
+                        value={sbxFp}
+                        onChange={(e) => {
+                          setSbxFp(e.target.value);
+                          setShowSbxFp(true);
+                        }}
+                        autoComplete="off"
+                        placeholder={sbxRow?.hasFingerprint ? SECRET_MASK : 'sha256:AB:CD:...'}
+                        spellCheck={false}
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={!sbxRow?.hasFingerprint && !sbxFp}
+                        onClick={() =>
+                          void (async () => {
+                            if (showSbxFp) {
+                              setShowSbxFp(false);
+                              setSbxFp('');
+                              return;
+                            }
+                            const v = await window.tecapi.connectors.reveal('sandbox', 'fingerprint');
+                            if (!v.trim()) {
+                              setStatus('Nothing stored. Paste a new value.');
+                              return;
+                            }
+                            setSbxFp(v);
+                            setShowSbxFp(true);
+                          })()
+                        }
+                      >
+                        {showSbxFp ? 'Hide' : 'Show'}
+                      </button>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={!sbxFp.trim()}
+                        onClick={() =>
+                          void (async () => {
+                            const res = await window.tecapi.connectors.saveField('sandbox', 'fingerprint', sbxFp);
+                            setStatus(res.ok ? 'Saved. Press Test connection to pin the certificate.' : res.error || 'Save failed');
+                            if (!res.ok) return;
+                            setSbxFp('');
+                            setShowSbxFp(false);
+                            await refresh();
+                          })()
+                        }
+                      >
+                        Save
+                      </button>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() =>
+                          void (async () => {
+                            await window.tecapi.connectors.clearField('sandbox', 'fingerprint');
+                            setSbxFp('');
+                            setShowSbxFp(false);
+                            await refresh();
+                          })()
+                        }
+                      >
+                        Clear
+                      </button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="keys-name">Admin key</td>
+                    <td>
+                      <input
+                        type={showSbxAdmin ? 'text' : 'password'}
+                        value={sbxAdmin}
+                        onChange={(e) => {
+                          setSbxAdmin(e.target.value);
+                          setShowSbxAdmin(true);
+                        }}
+                        autoComplete="off"
+                        placeholder={sbxRow?.hasAdminKey ? SECRET_MASK : 'Paste the key from run-sandbox-mcp.sh'}
+                        spellCheck={false}
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={!sbxRow?.hasAdminKey && !sbxAdmin}
+                        onClick={() =>
+                          void (async () => {
+                            if (showSbxAdmin) {
+                              setShowSbxAdmin(false);
+                              setSbxAdmin('');
+                              return;
+                            }
+                            const v = await window.tecapi.connectors.reveal('sandbox', 'adminKey');
+                            if (!v.trim()) {
+                              setStatus('Nothing stored. Paste a new value.');
+                              return;
+                            }
+                            setSbxAdmin(v);
+                            setShowSbxAdmin(true);
+                          })()
+                        }
+                      >
+                        {showSbxAdmin ? 'Hide' : 'Show'}
+                      </button>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={!sbxAdmin.trim()}
+                        onClick={() =>
+                          void (async () => {
+                            const res = await window.tecapi.connectors.saveField('sandbox', 'adminKey', sbxAdmin);
+                            setStatus(res.ok ? 'Admin key saved.' : res.error || 'Save failed');
+                            if (!res.ok) return;
+                            setSbxAdmin('');
+                            setShowSbxAdmin(false);
+                            await refresh();
+                          })()
+                        }
+                      >
+                        Save
+                      </button>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() =>
+                          void (async () => {
+                            await window.tecapi.connectors.clearField('sandbox', 'adminKey');
+                            setSbxAdmin('');
+                            setShowSbxAdmin(false);
+                            await refresh();
+                          })()
+                        }
+                      >
+                        Clear
+                      </button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td />
+                    <td>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={!sbxUrl.trim() || busy === 'sandbox'}
+                        onClick={() => void connect('sandbox')}
+                      >
+                        {busy === 'sandbox' ? 'Testing…' : 'Test connection'}
                       </button>
                     </td>
                   </tr>

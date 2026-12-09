@@ -7,6 +7,7 @@ import { v4 as uuid } from 'uuid';
 import * as db from './db.ts';
 import * as secrets from './secrets.ts';
 import { listConnectors } from './connectors.ts';
+import { isSandboxActive } from './sandboxProxy.ts';
 import {
   handleMcpMessage,
   S,
@@ -165,8 +166,8 @@ export function resolveInWorkspace(agentId: string, rel: string): string | null 
   }
 }
 
-function tools(fromAgentId: string): McpTool[] {
-  return [
+function tools(fromAgentId: string, sandboxOn: boolean): McpTool[] {
+  const base: McpTool[] = [
     {
       name: 'list_peers',
       description:
@@ -321,6 +322,10 @@ function tools(fromAgentId: string): McpTool[] {
         return { ok: true, routine_id: id };
       },
     },
+  ];
+  if (sandboxOn) return base;
+  return [
+    ...base,
     {
       name: 'list_dir',
       description:
@@ -400,12 +405,14 @@ export async function handleHostMcp(
   body: unknown
 ): Promise<{ replies: JsonRpcReply[] } | null> {
   if (!db.getAgent(agentId) || !safeEqual(hostToken(agentId), token)) return null;
+  const sandboxOn = isSandboxActive(agentId);
   const server = {
     name: HOST_MCP_NAME,
     version: '1.0.0',
-    instructions:
-      'TecAdRiseBot host. routine_list, routine_save, routine_delete manage scheduled Routines on this agent. list_dir, read_file, write_file, shell for this workspace. list_peers then message_agent waits and returns { reply }. list_secret_names is names only. show_connector for app accounts. Do not curl 127.0.0.1.',
-    tools: tools(agentId),
+    instructions: sandboxOn
+      ? 'TecAdRiseBot host (Sandbox mode ON: local Windows file/shell tools are disabled; use tecadrise-sandbox for file and command execution). routine_list, routine_save, routine_delete manage scheduled Routines. list_peers then message_agent waits and returns { reply }. list_secret_names is names only. show_connector for app accounts. Do not curl 127.0.0.1.'
+      : 'TecAdRiseBot host. routine_list, routine_save, routine_delete manage scheduled Routines on this agent. list_dir, read_file, write_file, shell for this workspace. list_peers then message_agent waits and returns { reply }. list_secret_names is names only. show_connector for app accounts. Do not curl 127.0.0.1.',
+    tools: tools(agentId, sandboxOn),
   };
   const batch = Array.isArray(body) ? body : [body];
   const replies: JsonRpcReply[] = [];

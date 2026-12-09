@@ -4,6 +4,7 @@ import { URL } from 'node:url';
 import * as cp from './controlPlane.ts';
 import * as workflows from './workflows/service.ts';
 import { handleHostMcp } from './hostMcp.ts';
+import { handleSandboxMcp } from './sandboxProxy.ts';
 import { handleZohoMcp } from './zohoMail.ts';
 import { handleFalMcp, handleGithubMcp } from './connectors.ts';
 import { runWithTrace, scopeFromHeaders } from './trace/write.ts';
@@ -92,13 +93,15 @@ async function handleMcpRoute(req: IncomingMessage, res: ServerResponse, method:
   let githubToken: string | null = null;
   let falToken: string | null = null;
   let host: { agentId: string; token: string } | null = null;
+  let sandboxRoute: { agentId: string; token: string } | null = null;
   if (parts.length === 4 && parts[1] === 'run') route = { kind: 'run', runId: parts[2], token: parts[3] };
   if (parts.length === 4 && parts[1] === 'owner') route = { kind: 'owner', agentId: parts[2], token: parts[3] };
   if (parts.length === 4 && parts[1] === 'host') host = { agentId: parts[2], token: parts[3] };
+  if (parts.length === 4 && parts[1] === 'sandbox') sandboxRoute = { agentId: parts[2], token: parts[3] };
   if (parts.length === 3 && parts[1] === 'zoho') zohoToken = parts[2];
   if (parts.length === 3 && parts[1] === 'github') githubToken = parts[2];
   if (parts.length === 3 && parts[1] === 'fal') falToken = parts[2];
-  if (!route && !zohoToken && !githubToken && !falToken && !host) {
+  if (!route && !zohoToken && !githubToken && !falToken && !host && !sandboxRoute) {
     notFound(res);
     return;
   }
@@ -134,7 +137,9 @@ async function handleMcpRoute(req: IncomingMessage, res: ServerResponse, method:
           ? handleFalMcp(falToken, body)
           : host
             ? handleHostMcp(host.agentId, host.token, body)
-            : workflows.handleMcp(route!, body);
+            : sandboxRoute
+              ? handleSandboxMcp(sandboxRoute.agentId, sandboxRoute.token, body)
+              : workflows.handleMcp(route!, body);
   const scope = scopeFromHeaders(req.headers as Record<string, string | string[] | undefined>);
   const out = await (scope ? runWithTrace(scope, dispatch) : dispatch());
   if (!out) {

@@ -25,6 +25,15 @@ Connect apps in Settings → Connectors. Every agent may use connected apps. Use
 
 Write only in this agent’s workspace. Shared facts: Memory directory. Private notes: workspace `memory.md`. Skills: a folder + `SKILL.md`. Soul is this agent’s instructions. You decide when memory or files help. Do not glob the workspace to look around.
 
+## Sandbox microVM
+
+An agent can be placed in **Sandbox mode** (Agent settings → Sandbox). When Sandbox mode is ON:
+- Local Windows file and shell tools are disabled for isolation.
+- Run ALL commands and file operations inside your isolated Linux Cloud Hypervisor microVM using the `tecadrise-sandbox` MCP tools (`exec`, `read_file`, `write_file`, `list_dir`, etc.).
+- `/workspace` persists on the sandbox server between runs.
+- Allowed secrets from `secrets.bin` (if configured) are written to `/workspace/.sbx/keys.env` — load them with `source /workspace/.sbx/keys.env` inside the VM. Never print secret values.
+- Other connected apps (GitHub, Zoho Mail, AgentMail, Canva, ElevenLabs, Fal.ai, etc.) and host tools (`list_peers`, `message_agent`, routines, workflows) still work normally.
+
 ## What you cannot do
 
 Decrypt secrets.bin. Use `$env` / `process.env` for those keys. Print the Cursor API key. Write outside the workspace. Message yourself.

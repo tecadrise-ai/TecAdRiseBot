@@ -2,14 +2,14 @@
 
 <p align="center">
   <b>A free, open-source, local multi-agent desktop for Windows.</b><br>
-  Step workflows with a Runner and an Owner reviewer, scheduled routines, shared LLM-wiki memory, MCP and skills.<br>
+  Step workflows with a Runner and an Owner reviewer, isolated Linux microVM sandboxes, scheduled routines, shared LLM-wiki memory, MCP and skills.<br>
   Runs on the <a href="https://cursor.com/docs/sdk/typescript">Cursor TypeScript SDK</a> or on your own OpenAI-compatible key (BYOK).
 </p>
 
 <p align="center">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6">
-  <img alt="Version 0.1.10" src="https://img.shields.io/badge/version-0.1.10-blue">
+  <img alt="Version 0.1.11" src="https://img.shields.io/badge/version-0.1.11-blue">
   <img alt="Electron + React + TypeScript" src="https://img.shields.io/badge/stack-Electron%20%7C%20React%20%7C%20TypeScript-informational">
 </p>
 
@@ -69,7 +69,8 @@ Everything runs locally: chats in a local database, keys in an encrypted store, 
 
 **Tools and integrations**
 - Common MCP servers for all agents plus per-agent MCP JSON; ships with Playwright (local `npx`) and AgentMail (hosted HTTP)
-- HTTP connectors (GitHub, Zoho, AgentMail and more)
+- HTTP connectors (GitHub, Zoho, AgentMail, Sandbox MCP and more)
+- Per-agent **Sandbox microVM** isolation (Cloud Hypervisor via [sandbox-mcp](https://github.com/tecadrise-ai/sandbox-mcp)): disables local Windows shell/file tools when enabled, scopes secrets to `/workspace/.sbx/keys.env`, and keeps connectors working
 - Attachments: images to the model, other files to `uploads/`
 
 **Scheduling and control**
@@ -162,7 +163,7 @@ On first launch the app copies these into App data if they are missing:
 | Default | Copied to | When |
 |---|---|---|
 | `SYSTEM.md`, `MEMORY.md` | App data | if missing |
-| `defaults/skills/memory-management/` | App data `skills/` | if that skill is not there yet |
+| `defaults/skills/memory-management/` and `defaults/skills/tecadrisebot/` | App data `skills/` | if that skill folder has no `SKILL.md` yet |
 | `defaults/mcp-servers.json` | Common MCP setting | only when that setting is empty |
 
 Playwright needs Node and `npx` on PATH. AgentMail may open a browser login on first use. Updates are checked against [latest.json](https://tecadrise.ai/downloads/tecadrisebot/latest.json) in **Settings → Updates**; the published installer, `latest.json` and the git tag are the same commit.

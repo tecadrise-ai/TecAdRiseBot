@@ -7,6 +7,7 @@ import { handleMcpMessage, S, STR, type JsonRpcMessage, type JsonRpcReply } from
 import { getBaseUrl } from './controlPlane.ts';
 import * as db from './db.ts';
 import { getConnectors, getEnvMap, keepSecret, MASK, setConnectors } from './secrets.ts';
+import { checkSandboxUrl, normalizeFingerprint, testSandboxConnection } from './sandboxMcp.ts';
 const CANVA_MCP_URL = 'https://mcp.canva.com/mcp';
 const TREG_MCP_URL = 'https://treg.to/mcp/';
 const AGENTMAIL_MCP_URL = 'https://mcp.agentmail.to/mcp';
@@ -87,6 +88,21 @@ export type GithubGrant = {
   token?: string;
 };
 export type FalGrant = { apiKey: string };
+/**
+ * Global sandbox-mcp server. certPem is the certificate pinned by the last passing Test connection.
+ * adminKey registers agents; tokens and enabled are per agent id and never leave the main process.
+ */
+export type SandboxGrant = {
+  url: string;
+  fingerprint: string;
+  certPem?: string;
+  tested?: boolean;
+  adminKey?: string;
+  tokens?: Record<string, string>;
+  enabled?: Record<string, boolean>;
+  /** Per agent: secrets.bin names (never values) the agent may use inside its VM. */
+  allowedKeys?: Record<string, string[]>;
+};
 
 type Store = {
   canva?: CanvaGrant;
@@ -97,6 +113,7 @@ type Store = {
   elevenlabs?: ElevenlabsGrant;
   github?: GithubGrant;
   fal?: FalGrant;
+  sandbox?: SandboxGrant;
 };
 
 const oauthListen = new Map<number, { server: http.Server; fail: (e: Error) => void }>();
@@ -333,6 +350,9 @@ export type ConnectorRow = {
   clientSecretMask?: string;
   hasToken?: boolean;
   org?: string;
+  url?: string;
+  hasUrl?: boolean;
+  hasFingerprint?: boolean;
 };
 
 export function listConnectors(): ConnectorRow[] {
@@ -390,6 +410,15 @@ export function listConnectors(): ConnectorRow[] {
       name: 'Fal.ai',
       connected: Boolean(s.fal?.apiKey),
       hasToken: Boolean(s.fal?.apiKey),
+    },
+    {
+      id: 'sandbox',
+      name: 'Sandbox MCP',
+      connected: Boolean(s.sandbox?.tested),
+      url: s.sandbox?.url || '',
+      hasUrl: Boolean(s.sandbox?.url),
+      hasFingerprint: Boolean(s.sandbox?.fingerprint),
+      hasAdminKey: Boolean(s.sandbox?.adminKey),
     },
   ].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 }
@@ -1096,6 +1125,112 @@ export function disconnectGithub(): { ok: true } {
   return { ok: true };
 }
 
+function saveSandboxField(field: string, value: string): { ok: boolean; error?: string } {
+  const s = readStore();
+  const g: SandboxGrant = { url: '', fingerprint: '', ...(s.sandbox || {}) };
+  if (field === 'adminKey') {
+    // The admin key does not change the server, so the pin stays.
+    s.sandbox = { ...g, adminKey: String(value || '').trim() };
+    writeStore(s);
+    return { ok: true };
+  }
+  if (field === 'url') {
+    const checked = checkSandboxUrl(value);
+    if (!checked.ok) return { ok: false, error: checked.error };
+    const next = checked.url.toString();
+    if (next === g.url) return { ok: true };
+    g.url = next;
+  } else if (field === 'fingerprint') {
+    const raw = String(value || '').trim();
+    const fp = raw ? normalizeFingerprint(raw) : '';
+    if (raw && !fp) return { ok: false, error: 'The fingerprint must look like sha256:AB:CD:... (32 pairs).' };
+    const next = fp ? `sha256:${fp}` : '';
+    if (next === g.fingerprint) return { ok: true };
+    g.fingerprint = next;
+  } else {
+    return { ok: false, error: 'Unknown field' };
+  }
+  // A changed address or fingerprint drops the old pin until the next passing test.
+  s.sandbox = { ...g, certPem: '', tested: false };
+  writeStore(s);
+  return { ok: true };
+}
+
+/** Saves the address and fingerprint (when given), then runs Test connection and pins the certificate. */
+export async function connectSandbox(
+  opts: Record<string, string>
+): Promise<{ ok: boolean; error?: string; message?: string }> {
+  for (const field of ['url', 'fingerprint'] as const) {
+    if (opts[field] === undefined) continue;
+    const saved = saveSandboxField(field, opts[field]);
+    if (!saved.ok) return saved;
+  }
+  const g = readStore().sandbox;
+  if (!g?.url) return { ok: false, error: 'Enter the sandbox-mcp address, for example https://127.0.0.1:8765/mcp' };
+  const r = await testSandboxConnection(g.url, g.fingerprint);
+  const s = readStore();
+  s.sandbox = { ...g, certPem: r.ok ? r.certPem || '' : '', tested: r.ok };
+  writeStore(s);
+  return { ok: r.ok, error: r.error, message: r.message };
+}
+
+export function disconnectSandbox(): { ok: true } {
+  const s = readStore();
+  if (s.sandbox) s.sandbox = { ...s.sandbox, certPem: '', tested: false };
+  writeStore(s);
+  return { ok: true };
+}
+
+/** Address and pinned certificate for agent connections; null until a Test connection has passed. */
+export function sandboxServer(): { url: string; certPem: string } | null {
+  const g = readStore().sandbox;
+  return g?.tested && g.url ? { url: g.url, certPem: g.certPem || '' } : null;
+}
+
+export function sandboxAdminKey(): string {
+  return readStore().sandbox?.adminKey || '';
+}
+
+export function sandboxToken(agentId: string): string {
+  return readStore().sandbox?.tokens?.[agentId] || '';
+}
+
+/** Saves or (with '') removes one agent's sandbox token. */
+export function setSandboxToken(agentId: string, token: string): void {
+  const s = readStore();
+  const g: SandboxGrant = { url: '', fingerprint: '', ...(s.sandbox || {}) };
+  const tokens = { ...(g.tokens || {}) };
+  if (token) tokens[agentId] = token;
+  else delete tokens[agentId];
+  s.sandbox = { ...g, tokens };
+  writeStore(s);
+}
+
+export function sandboxEnabled(agentId: string): boolean {
+  return Boolean(readStore().sandbox?.enabled?.[agentId]);
+}
+
+export function setSandboxEnabled(agentId: string, on: boolean): void {
+  const s = readStore();
+  const g: SandboxGrant = { url: '', fingerprint: '', ...(s.sandbox || {}) };
+  s.sandbox = { ...g, enabled: { ...(g.enabled || {}), [agentId]: on } };
+  writeStore(s);
+}
+
+export function sandboxAllowedKeys(agentId: string): string[] {
+  return [...(readStore().sandbox?.allowedKeys?.[agentId] || [])];
+}
+
+export function setSandboxAllowedKeys(agentId: string, names: string[]): void {
+  const s = readStore();
+  const g: SandboxGrant = { url: '', fingerprint: '', ...(s.sandbox || {}) };
+  const allowedKeys = { ...(g.allowedKeys || {}) };
+  if (names.length) allowedKeys[agentId] = [...names];
+  else delete allowedKeys[agentId];
+  s.sandbox = { ...g, allowedKeys };
+  writeStore(s);
+}
+
 export function revealConnectorField(id: string, field: string): string {
   const s = readStore();
   let v = '';
@@ -1110,6 +1245,11 @@ export function revealConnectorField(id: string, field: string): string {
   if (id === 'agentmail' && field === 'apiKey') v = s.agentmail?.apiKey || '';
   if (id === 'context' && field === 'apiKey') v = s.context?.apiKey || '';
   if (id === 'fal' && field === 'apiKey') v = s.fal?.apiKey || '';
+  if (id === 'sandbox') {
+    if (field === 'url') v = s.sandbox?.url || '';
+    else if (field === 'fingerprint') v = s.sandbox?.fingerprint || '';
+    else if (field === 'adminKey') v = s.sandbox?.adminKey || '';
+  }
   if (id === 'github') {
     if (field === 'token') v = githubAccess(s.github);
     else if (field === 'clientId') v = s.github?.clientId || '';
@@ -1138,6 +1278,7 @@ export function saveConnectorField(
   field: string,
   value: string
 ): { ok: boolean; error?: string } {
+  if (id === 'sandbox') return saveSandboxField(field, value);
   if (id === 'agentmail') {
     const s = readStore();
     if (field !== 'apiKey') return { ok: false, error: 'Unknown field' };
@@ -1226,6 +1367,17 @@ export function saveConnectorField(
 
 export function clearConnectorField(id: string, field: string): { ok: true } {
   const s = readStore();
+  if (id === 'sandbox' && s.sandbox) {
+    // Agent tokens survive a clear so registrations come back when the same server is set again.
+    if (field === 'all') {
+      s.sandbox = { url: '', fingerprint: '', tokens: s.sandbox.tokens, enabled: s.sandbox.enabled, allowedKeys: s.sandbox.allowedKeys };
+    } else if (field === 'url' || field === 'fingerprint') {
+      s.sandbox = { ...s.sandbox, [field]: '', certPem: '', tested: false };
+    } else if (field === 'adminKey') {
+      s.sandbox = { ...s.sandbox, adminKey: '' };
+    }
+    writeStore(s);
+  }
   if (id === 'zoho' && s.zoho) {
     if (field === 'clientId') s.zoho.clientId = '';
     if (field === 'clientSecret') s.zoho.clientSecret = '';

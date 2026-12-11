@@ -334,10 +334,19 @@ describe('sandbox mount local workspace', () => {
     });
     assert.equal(r1.ok, true);
     assert.equal(calls[0].args.workspace, '/mnt/c/Users/Chris/AppData/Roaming/TecAdRiseBot/workspaces/a1');
+    assert.equal(calls[0].args.workspace_ro, false);
 
     tokens.a1 = 'NEW';
+    const rRo = await api.setMountWorkspace('a1', true, true);
+    assert.equal(rRo.ok, true);
+    assert.deepEqual(calls[1].args, {
+      agent: 'a1',
+      workspace: '/mnt/c/Users/Chris/AppData/Roaming/TecAdRiseBot/workspaces/a1',
+      read_only: true,
+    });
+
     const r2 = await api.setMountWorkspace('a1', false);
     assert.equal(r2.ok, true);
-    assert.deepEqual(calls[1].args, { agent: 'a1', workspace: '' });
+    assert.deepEqual(calls[2].args, { agent: 'a1', workspace: '', read_only: false });
   });
 });

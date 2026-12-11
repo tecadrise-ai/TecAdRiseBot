@@ -469,6 +469,7 @@ export default function App() {
         onRename={renameSelected}
         ownerAgent={agents.find((a) => a.id === ownerAgentIdOf(selected)) ?? null}
         userDataPath={settings?.userDataPath}
+        modalOpen={settingsOpen || agentSettingsOpen}
       />
       <AgentSettingsModal
         open={agentSettingsOpen}

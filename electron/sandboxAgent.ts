@@ -11,8 +11,9 @@ export type SandboxSettings = {
   network: boolean;
   idle_minutes: number;
   mountWorkspace?: boolean;
+  mountWorkspaceReadOnly?: boolean;
 };
-export type SandboxEditable = Omit<SandboxSettings, 'image' | 'mountWorkspace'>;
+export type SandboxEditable = Omit<SandboxSettings, 'image' | 'mountWorkspace' | 'mountWorkspaceReadOnly'>;
 
 export function isLocalSandboxUrl(rawUrl: string): boolean {
   const checked = checkSandboxUrl(rawUrl);
@@ -53,6 +54,7 @@ export type SandboxState = {
   running?: boolean;
   canMountWorkspace?: boolean;
   mountWorkspace?: boolean;
+  mountWorkspaceReadOnly?: boolean;
   settings?: SandboxSettings;
   error?: string;
 };
@@ -156,7 +158,7 @@ export function sandboxAgents(deps: SandboxDeps) {
         enabled: deps.getEnabled(agentId),
         canMountWorkspace,
       };
-      if (!deps.getToken(agentId)) return { ...base, registered: false, mountWorkspace: false };
+      if (!deps.getToken(agentId)) return { ...base, registered: false, mountWorkspace: false, mountWorkspaceReadOnly: false };
       const cfg = await asAgent(agentId, 'sandbox_config');
       if (!cfg.ok) {
         if ('status' in cfg && cfg.status === 401) return { ...base, registered: false, tokenRejected: true };
@@ -168,6 +170,7 @@ export function sandboxAgents(deps: SandboxDeps) {
         ...base,
         registered: true,
         mountWorkspace: Boolean(cfgData.custom_workspace),
+        mountWorkspaceReadOnly: Boolean(cfgData.workspace_ro),
         settings: toSettings(cfgData),
         running: st.ok ? Boolean((st.data as Record<string, unknown>).running) : undefined,
       };
@@ -184,6 +187,7 @@ export function sandboxAgents(deps: SandboxDeps) {
         const wsl = deps.workspacePath ? windowsPathToWsl(deps.workspacePath(agentId)) : null;
         if (!wsl) return { ok: false, error: 'Could not map this agent workspace path to WSL.' };
         args.workspace = wsl;
+        args.workspace_ro = Boolean(s.mountWorkspaceReadOnly);
       }
       const r = await admin('sandbox_register', args);
       if (!r.ok) return { ok: false, error: r.error, alreadyRegistered: /already registered/i.test(r.error) };
@@ -197,7 +201,7 @@ export function sandboxAgents(deps: SandboxDeps) {
       return { ok: true, missing: k.missing };
     },
 
-    async setMountWorkspace(agentId: string, on: boolean): Promise<SandboxResult> {
+    async setMountWorkspace(agentId: string, on: boolean, readOnly = false): Promise<SandboxResult> {
       if (!deps.getToken(agentId)) return { ok: false, error: 'Register this agent first.' };
       let workspace = '';
       if (on) {
@@ -209,7 +213,7 @@ export function sandboxAgents(deps: SandboxDeps) {
         if (!wsl) return { ok: false, error: 'Could not map this agent workspace path to WSL.' };
         workspace = wsl;
       }
-      const r = await admin('sandbox_set_workspace', { agent: agentId, workspace });
+      const r = await admin('sandbox_set_workspace', { agent: agentId, workspace, read_only: on ? Boolean(readOnly) : false });
       if (!r.ok) return { ok: false, error: r.error };
       return { ok: true };
     },

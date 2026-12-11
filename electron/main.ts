@@ -50,6 +50,16 @@ import * as workflows from './workflows/service';
 import { workflowRunsDir } from './workflows/traceFiles';
 import { configureHostMcp } from './hostMcp';
 import { configureMcpControlPlane } from './mcpControlPlane';
+import {
+  destroyAgentBrowser,
+  getAgentBrowserUrl,
+  hideAgentBrowser,
+  navAgentBrowser,
+  navigateAgentBrowser,
+  openAgentBrowser,
+  setAgentBrowserBounds,
+  type BrowserBounds,
+} from './agentBrowser';
 import { handleChatImages, registerChatImageScheme } from './chatImages';
 import { cheapDefaultConfig, shouldRecreateSdkAgent } from '../src/lib/modelOptions';
 import { openInDefaultBrowser as openAllowedExternal } from '../src/lib/openExternal';
@@ -428,10 +438,10 @@ function registerIpc() {
     notifySandbox(id);
     return r;
   });
-  ipcMain.handle('sandbox:setMountWorkspace', async (_e, agentId: string, on: boolean) => {
+  ipcMain.handle('sandbox:setMountWorkspace', async (_e, agentId: string, on: boolean, readOnly = false) => {
     const id = String(agentId);
     clearSandboxKeyPushed(id);
-    return sandbox.setMountWorkspace(id, Boolean(on));
+    return sandbox.setMountWorkspace(id, Boolean(on), Boolean(readOnly));
   });
 
   ipcMain.handle('agents:delete', async (_e, id: string) => {
@@ -568,6 +578,29 @@ function registerIpc() {
     token: secrets.getControlPlaneToken(),
   }));
   ipcMain.handle('controlPlane:revokeToken', () => secrets.revokeControlPlaneToken());
+  ipcMain.handle(
+    'browser:open',
+    (_e, opts: { agentId: string; url?: string; bounds: BrowserBounds }) => {
+      if (!mainWindow || mainWindow.isDestroyed()) return null;
+      return openAgentBrowser(mainWindow, opts);
+    }
+  );
+  ipcMain.handle('browser:hide', () => hideAgentBrowser(mainWindow));
+  ipcMain.handle('browser:setBounds', (_e, bounds: BrowserBounds) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    setAgentBrowserBounds(mainWindow, bounds);
+  });
+  ipcMain.handle(
+    'browser:navigate',
+    (_e, opts: { agentId: string; url: string; bounds?: BrowserBounds }) => {
+      if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: 'No window' };
+      return navigateAgentBrowser(mainWindow, opts);
+    }
+  );
+  ipcMain.handle('browser:nav', (_e, action: 'back' | 'forward' | 'reload' | 'stop' | 'openExternal') =>
+    navAgentBrowser(action)
+  );
+  ipcMain.handle('browser:getUrl', (_e, agentId: string) => getAgentBrowserUrl(String(agentId || '')));
 
   ipcMain.handle('models:list', async () => listModels());
 
@@ -732,6 +765,11 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   quitting = true;
+  try {
+    destroyAgentBrowser();
+  } catch {
+    /* ignore */
+  }
   if (sandboxHealthTimer) {
     clearInterval(sandboxHealthTimer);
     sandboxHealthTimer = null;

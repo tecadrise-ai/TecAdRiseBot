@@ -2850,3 +2850,81 @@
 .sandbox-header-badge.down:hover {
   background: #fecaca;
 }
+
+.icon-btn.active {
+  background: #e8e6fb;
+  color: #4c3f91;
+}
+
+.agent-browser-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: #f6f6f7;
+}
+
+.agent-browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  background: #ffffff;
+  border-bottom: 1px solid #e6e6e9;
+}
+
+.agent-browser-url {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #d9d9de;
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: #fafafa;
+  color: #1a1a1a;
+}
+
+.agent-browser-url:focus {
+  outline: none;
+  border-color: #6b63d6;
+  background: #ffffff;
+}
+
+.agent-browser-error {
+  padding: 6px 14px;
+  background: #fee2e2;
+  color: #991b1b;
+  font-size: 12.5px;
+  border-bottom: 1px solid #fecaca;
+}
+
+.agent-browser-host {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.agent-browser-empty {
+  max-width: 480px;
+  padding: 24px;
+  text-align: center;
+  color: #44444a;
+}
+
+.agent-browser-empty h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  color: #1a1a1a;
+}
+
+.agent-browser-empty p {
+  margin: 6px 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+

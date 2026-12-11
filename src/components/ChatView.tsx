@@ -41,6 +41,7 @@ type Props = {
   onRename?: (name: string) => Promise<void>;
   ownerAgent?: Agent | null;
   userDataPath?: string;
+  modalOpen?: boolean;
 };
 
 const TODO_MARK: Record<TodoStatus, string> = {
@@ -512,11 +513,102 @@ export function ChatView({
   onRename,
   ownerAgent = null,
   userDataPath,
+  modalOpen = false,
 }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const [role, setRole] = useState<ChatRole>('runner');
   const [sandboxActive, setSandboxActive] = useState(false);
   const [sandboxHealth, setSandboxHealth] = useState<{ reachable: boolean; error?: string }>({ reachable: true });
+  const [browserOpen, setBrowserOpen] = useState(false);
+  const [browserUrlInput, setBrowserUrlInput] = useState('');
+  const [browserError, setBrowserError] = useState('');
+  const [browserState, setBrowserState] = useState<{
+    visible: boolean;
+    url: string;
+    title: string;
+    canGoBack: boolean;
+    canGoForward: boolean;
+    loading: boolean;
+    error?: string;
+  }>({ visible: false, url: '', title: '', canGoBack: false, canGoForward: false, loading: false });
+  const browserHostRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!agent?.id) return;
+    let alive = true;
+    void window.tecapi.browser
+      .getUrl(agent.id)
+      .then((u) => {
+        if (alive && u) setBrowserUrlInput(u);
+      })
+      .catch(() => {});
+    const off = window.tecapi.browser.onState((st) => {
+      if (!alive) return;
+      if (st.agentId && st.agentId !== agent.id) return;
+      setBrowserState(st);
+      if (st.url) setBrowserUrlInput(st.url);
+      if (st.error) setBrowserError(st.error);
+      else setBrowserError('');
+    });
+    return () => {
+      alive = false;
+      off();
+      void window.tecapi.browser.hide().catch(() => {});
+    };
+  }, [agent?.id]);
+
+  useEffect(() => {
+    if (!agent?.id) return;
+    if (!browserOpen || modalOpen) {
+      void window.tecapi.browser.hide().catch(() => {});
+      return;
+    }
+    const el = browserHostRef.current;
+    if (!el) return;
+    const readBounds = () => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left, y: r.top, width: r.width, height: r.height };
+    };
+    const syncBounds = () => {
+      const b = readBounds();
+      if (b.width > 10 && b.height > 10) void window.tecapi.browser.setBounds(b).catch(() => {});
+    };
+    const b0 = readBounds();
+    void window.tecapi.browser
+      .open({ agentId: agent.id, bounds: b0 })
+      .then((st) => {
+        if (st) {
+          setBrowserState(st);
+          if (st.url) setBrowserUrlInput(st.url);
+        }
+      })
+      .catch(() => {});
+    const ro = new ResizeObserver(syncBounds);
+    ro.observe(el);
+    window.addEventListener('resize', syncBounds);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', syncBounds);
+    };
+  }, [agent?.id, browserOpen, modalOpen]);
+
+  function submitBrowserUrl(raw: string) {
+    if (!agent?.id) return;
+    const el = browserHostRef.current;
+    const r = el?.getBoundingClientRect();
+    const bounds = r ? { x: r.left, y: r.top, width: r.width, height: r.height } : undefined;
+    setBrowserError('');
+    void window.tecapi.browser
+      .navigate({ agentId: agent.id, url: raw, bounds })
+      .then((res) => {
+        if (!res.ok) setBrowserError(res.error || 'Invalid URL');
+        else if (res.state) {
+          setBrowserState(res.state);
+          if (res.state.url) setBrowserUrlInput(res.state.url);
+        }
+      })
+      .catch((e) => setBrowserError(e instanceof Error ? e.message : String(e)));
+  }
   const effectiveRole: ChatRole = role;
 
   useEffect(() => {
@@ -671,6 +763,19 @@ export function ChatView({
           ) : null}
           <button
             type="button"
+            className={`icon-btn${browserOpen ? ' active' : ''}`}
+            onClick={() => setBrowserOpen((v) => !v)}
+            title={browserOpen ? 'Switch back to chat' : 'Open embedded browser (VNC / local HTML / web)'}
+            aria-label={browserOpen ? 'Switch back to chat' : 'Open embedded browser'}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8" />
+              <path d="M3.6 9h16.8M3.6 15h16.8" stroke="currentColor" strokeWidth="1.6" />
+              <ellipse cx="12" cy="12" rx="4.2" ry="9" stroke="currentColor" strokeWidth="1.6" />
+            </svg>
+          </button>
+          <button
+            type="button"
             className="icon-btn"
             onClick={() => onOpenAgentSettings('workflows')}
             title="Workflows"
@@ -746,6 +851,82 @@ export function ChatView({
         </div>
       </header>
 
+      {browserOpen ? (
+        <div className="agent-browser-pane">
+          <form
+            className="agent-browser-bar"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitBrowserUrl(browserUrlInput);
+            }}
+          >
+            <button
+              type="button"
+              className="icon-btn"
+              disabled={!browserState.canGoBack}
+              onClick={() => void window.tecapi.browser.nav('back')}
+              title="Back"
+              aria-label="Back"
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              disabled={!browserState.canGoForward}
+              onClick={() => void window.tecapi.browser.nav('forward')}
+              title="Forward"
+              aria-label="Forward"
+            >
+              →
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => void window.tecapi.browser.nav(browserState.loading ? 'stop' : 'reload')}
+              title={browserState.loading ? 'Stop' : 'Reload'}
+              aria-label={browserState.loading ? 'Stop' : 'Reload'}
+            >
+              {browserState.loading ? '✕' : '↻'}
+            </button>
+            <input
+              type="text"
+              className="agent-browser-url"
+              spellCheck={false}
+              value={browserUrlInput}
+              onChange={(e) => setBrowserUrlInput(e.target.value)}
+              placeholder="http://localhost:6080  ·  file:///C:/.../dashboard.html  ·  https://..."
+            />
+            <button type="submit" className="secondary">
+              Go
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              disabled={!browserState.url && !browserUrlInput.trim()}
+              onClick={() => void window.tecapi.browser.nav('openExternal')}
+              title="Open in default browser"
+              aria-label="Open in default browser"
+            >
+              ↗
+            </button>
+          </form>
+          {browserError ? <div className="agent-browser-error">{browserError}</div> : null}
+          <div ref={browserHostRef} className="agent-browser-host">
+            {!browserState.visible ? (
+              <div className="agent-browser-empty">
+                <h3>Embedded Browser for {agent.name}</h3>
+                <p>
+                  Enter any <code>http://</code>, <code>https://</code>, or <code>file://</code> URL (or a local Windows path like{' '}
+                  <code>C:\...\dashboard.html</code>) above.
+                </p>
+                <p className="muted">The last visited URL is saved automatically for this agent.</p>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <>
       <div
         className="transcript"
         onScroll={(e) => {
@@ -842,6 +1023,8 @@ export function ChatView({
         onSend={onSend}
         onStop={onStop}
       />
+        </>
+      )}
     </main>
   );
 }

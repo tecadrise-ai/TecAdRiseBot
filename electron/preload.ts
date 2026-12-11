@@ -120,6 +120,56 @@ const api = {
     send: (fromAgentId: string, toAgentId: string, text: string) =>
       ipcRenderer.invoke('interbot:send', fromAgentId, toAgentId, text),
   },
+  browser: {
+    open: (opts: { agentId: string; url?: string; bounds: { x: number; y: number; width: number; height: number } }) =>
+      ipcRenderer.invoke('browser:open', opts) as Promise<{
+        visible: boolean;
+        agentId: string | null;
+        url: string;
+        title: string;
+        canGoBack: boolean;
+        canGoForward: boolean;
+        loading: boolean;
+        error?: string;
+      }>,
+    hide: () => ipcRenderer.invoke('browser:hide'),
+    setBounds: (bounds: { x: number; y: number; width: number; height: number }) =>
+      ipcRenderer.invoke('browser:setBounds', bounds),
+    navigate: (opts: { agentId: string; url: string; bounds?: { x: number; y: number; width: number; height: number } }) =>
+      ipcRenderer.invoke('browser:navigate', opts) as Promise<{
+        ok: boolean;
+        error?: string;
+        state: {
+          visible: boolean;
+          agentId: string | null;
+          url: string;
+          title: string;
+          canGoBack: boolean;
+          canGoForward: boolean;
+          loading: boolean;
+          error?: string;
+        };
+      }>,
+    nav: (action: 'back' | 'forward' | 'reload' | 'stop' | 'openExternal') =>
+      ipcRenderer.invoke('browser:nav', action),
+    getUrl: (agentId: string): Promise<string> => ipcRenderer.invoke('browser:getUrl', agentId),
+    onState: (
+      cb: (state: {
+        visible: boolean;
+        agentId: string | null;
+        url: string;
+        title: string;
+        canGoBack: boolean;
+        canGoForward: boolean;
+        loading: boolean;
+        error?: string;
+      }) => void
+    ) => {
+      const handler = (_e: Electron.IpcRendererEvent, state: Parameters<typeof cb>[0]) => cb(state);
+      ipcRenderer.on('browser:state', handler);
+      return () => ipcRenderer.removeListener('browser:state', handler);
+    },
+  },
   controlPlane: {
     info: (): Promise<{ port: number; baseUrl: string }> =>
       ipcRenderer.invoke('controlPlane:info'),
@@ -183,8 +233,8 @@ const api = {
       ipcRenderer.invoke('sandbox:resetImage', agentId, image),
     setEnabled: (agentId: string, on: boolean): Promise<SandboxResult> =>
       ipcRenderer.invoke('sandbox:setEnabled', agentId, on),
-    setMountWorkspace: (agentId: string, on: boolean): Promise<SandboxResult> =>
-      ipcRenderer.invoke('sandbox:setMountWorkspace', agentId, on),
+    setMountWorkspace: (agentId: string, on: boolean, readOnly?: boolean): Promise<SandboxResult> =>
+      ipcRenderer.invoke('sandbox:setMountWorkspace', agentId, on, Boolean(readOnly)),
   },
   secrets: {
     envList: (): Promise<Array<{ name: string; masked: string }>> => ipcRenderer.invoke('secrets:env-list'),

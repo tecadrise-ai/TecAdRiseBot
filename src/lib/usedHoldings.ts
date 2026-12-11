@@ -14,6 +14,7 @@ const SERVER_LABEL: Record<string, string> = {
   treg: 'Treg',
   fal: 'Fal',
   falai: 'Fal',
+  tecadrise: 'Host',
   tecadrise_host: 'Host',
   'tecadrise-host': 'Host',
   tecadrise_sandbox: 'Sandbox',
@@ -81,9 +82,9 @@ export function labelUsed(rawName: string): string | null {
   if (!n || SKIP_NAME.test(n)) return null;
   const key = n.toLowerCase().replace(/[\s-]+/g, '_');
   if (SERVER_LABEL[key] || TOOL_LABEL[key]) return SERVER_LABEL[key] || TOOL_LABEL[key] || null;
+  if (/(^|_)shell$/i.test(key) || /^shell$/i.test(n)) return 'Shell';
   if (SERVER_LABEL[key.split('_')[0] || '']) return SERVER_LABEL[key.split('_')[0] || ''];
   if (TOOL_LABEL[key.split('_')[0] || '']) return TOOL_LABEL[key.split('_')[0] || ''];
-  if (/(^|_)shell$/i.test(key) || /^shell$/i.test(n)) return 'Shell';
   if (/^browser[_-]/i.test(n) || /playwright/i.test(n)) return 'Playwright';
   if (/workflow|step_current|step_done|review_verdict/i.test(n)) return 'Workflow';
   if (/message_agent|list_peers|list_secret_names|show_connector|read_file|list_dir|write_file/i.test(n))

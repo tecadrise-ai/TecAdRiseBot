@@ -28,6 +28,7 @@ type HostPlane = {
     toId: string,
     text: string
   ) => Promise<{ ok: true; to: string; toAgentId: string; reply: string }>;
+  onAgentUpdated?: (id: string) => void;
 };
 
 let plane: HostPlane = {
@@ -320,6 +321,42 @@ function tools(fromAgentId: string, sandboxOn: boolean): McpTool[] {
         db.deleteRoutine(id);
         emitUi('routines:changed', { agentId: fromAgentId });
         return { ok: true, routine_id: id };
+      },
+    },
+    {
+      name: 'soul_get',
+      description:
+        'Read this agent’s sticky Soul instructions stored in TecAdRiseBot (Agent settings → General → Soul).',
+      inputSchema: S({}),
+      run: () => {
+        const agent = db.getAgent(fromAgentId);
+        if (!agent) return { ok: false, error: 'Agent not found' };
+        return { ok: true, soul: agent.instructions ?? '' };
+      },
+    },
+    {
+      name: 'soul_set',
+      description:
+        'Replace this agent’s sticky Soul instructions stored in TecAdRiseBot (Agent settings → General → Soul). Call soul_get first so you keep existing rules when adding a new one. Never store secrets in Soul.',
+      inputSchema: S(
+        {
+          soul: STR('Full Soul instructions text to save for this agent (up to 32000 chars)'),
+        },
+        ['soul']
+      ),
+      run: (args) => {
+        const raw = args.soul ?? args.instructions;
+        if (typeof raw !== 'string') {
+          return { ok: false, error: 'soul must be a string' };
+        }
+        const text = raw.trim();
+        if (text.length > 32000) {
+          return { ok: false, error: 'soul exceeds 32000 characters' };
+        }
+        const updated = db.updateAgent(fromAgentId, { instructions: text });
+        if (!updated) return { ok: false, error: 'Agent not found' };
+        plane.onAgentUpdated?.(fromAgentId);
+        return { ok: true, soul: updated.instructions ?? '' };
       },
     },
   ];

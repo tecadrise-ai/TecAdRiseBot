@@ -27,6 +27,8 @@ export type SecretsBlob = {
   connectors?: Record<string, unknown>;
   /** OpenAI-compatible providers. Keys never leave this file. */
   byokProviders?: ByokProviderSecret[];
+  /** Bearer token for external agents calling POST /mcp or POST /api/tools/:name. */
+  controlPlaneToken?: string;
 };
 
 type Meta = {
@@ -422,4 +424,23 @@ export function deleteByokProvider(id: string): { ok: true } {
 
 export function revealByokKey(id: string): string {
   return getByokProvider(id)?.apiKey || '';
+}
+
+export function getControlPlaneToken(): string {
+  return String(readSecrets().controlPlaneToken || '').trim();
+}
+
+export function hasControlPlaneToken(): boolean {
+  return Boolean(getControlPlaneToken());
+}
+
+export function rotateControlPlaneToken(): string {
+  const token = `tcr_${crypto.randomBytes(24).toString('hex')}`;
+  writeSecrets({ controlPlaneToken: token });
+  return token;
+}
+
+export function revokeControlPlaneToken(): { ok: true } {
+  writeSecrets({ controlPlaneToken: '' });
+  return { ok: true };
 }

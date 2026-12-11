@@ -1,6 +1,6 @@
-# TecAdRiseBot control plane
+# TecAdRiseBot Unified Control Plane MCP
 
-Localhost HTTP API for external agents (Cursor IDE, scripts) and for in-app agents to reconfigure themselves.
+One Streamable HTTP MCP endpoint (`POST /mcp`) and one generic HTTP tool bridge (`POST /api/tools/:name`) serve both internal agents and external agents (Cursor IDE, Claude Code, scripts), authenticated with capability-scoped Bearer tokens.
 
 ## Base URL
 
@@ -9,51 +9,51 @@ http://127.0.0.1:8787
 ```
 
 - Binds **127.0.0.1 only** (never LAN/WAN).
-- **No auth** (same spirit as agent-os `:8770`).
-- Override port: env `TECADRISE_API_PORT` or `PATCH /api/settings` with `{ "apiPort": 8790 }` then restart.
+- Protected by Host/Origin checks and **Bearer token authentication** on all endpoints except `GET /api/health`.
+- Generate or rotate an external admin token in **Settings → MCP → Control Plane MCP**.
 
-Machine-readable catalog: `GET /api`
+## Endpoints
 
-## Route table
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/mcp` | `Authorization: Bearer <token>` | Streamable HTTP MCP endpoint (`initialize`, `tools/list`, `tools/call`) |
+| `POST` | `/api/tools/:name` | `Authorization: Bearer <token>` | Generic HTTP call to any tool permitted for the token's scope (JSON object body) |
+| `GET` | `/api/health` | None | Liveness probe (`{ ok, app, port, mcpUrl }`) |
 
-| Method | Path | Summary |
-| --- | --- | --- |
-| GET | `/api` | Catalog + curl examples |
-| GET | `/api/health` | Liveness |
-| GET | `/api/awareness?agentId=` | JSON holdings (names, connectors, catalog). No secret values. Not a prompt. |
-| GET | `/api/agents` | List agents |
-| POST | `/api/agents` | Create `{ name, model?, instructions?, config?, enabled? }` |
-| GET | `/api/agents/:id` | Get agent + status |
-| PATCH | `/api/agents/:id` | Update partial fields |
-| DELETE | `/api/agents/:id` | Delete agent |
-| GET | `/api/agents/:id/messages?limit=&before=` | Full chat history |
-| POST | `/api/agents/:id/messages` | Send chat, await turn → `{ user, assistant }` |
-| GET | `/api/agents/:id/status` | `busy` \| `idle` |
-| GET | `/api/agents/:id/snapshot` | Self-awareness blob |
-| POST | `/api/agents/:id/interbot` | `{ toAgentId, text }` |
-| GET | `/api/routines` | List (`?agentId=`) |
-| POST | `/api/routines` | Create |
-| PATCH | `/api/routines/:id` | Update |
-| DELETE | `/api/routines/:id` | Delete |
-| POST | `/api/routines/:id/run` | Run now |
-| GET | `/api/settings` | Public settings (**no raw API key**) |
-| PATCH | `/api/settings` | Non-secret fields |
-| POST | `/api/settings/api-key` | `{ apiKey }` — local secret write |
-| GET | `/api/secrets` | List API Key names in secrets.bin (no values) |
-| GET | `/api/secrets/:name` | Always 403. Values stay in the host. |
-| GET | `/api/models` | Models |
+## Token Scopes
 
-## Secrets
+- **External (`tcr_<hex>`)**: external agents (Cursor IDE, Claude Code, scripts). Full app-wide access to `agent_*`, `soul_*`, `routine_*`, `workflow_*`, `memory_*` (`scope: "local" | "shared"`), `skill_*`, `list_peers`, `message_agent`, `list_secret_names`, `show_connector`, `settings_get`, `models_list`.
+- **Owner (`tcr_owner_<agentId>.<hex>`)**: ephemeral, attached on Owner turns (`name:owner`, Owner UI toggle, workflow review/fix). Full control over that agent (`soul_set`, `routine_*`, `workflow_*`, `review_verdict`, `fix_step`, `retry_step`, `abort_run`, `resume_run`) plus all `runner` tools.
+- **Runner (`tcr_runner_<agentId>.<hex>`)**: ephemeral, attached on normal Runner chats and routine turns. Work-only — can read Soul/Routines/Workflows, use Memory (`local`/`shared`), Skills, Peers, Connectors, Secret names, and local workspace tools (when Sandbox is OFF), but **cannot** modify its own Soul, Routines, or Workflows.
+- **Workflow Runner (`tcr_run_<runId>.<token>`)**: ephemeral, attached during workflow runner step turns. Scoped strictly to `step_current`, `step_done`, `step_fail`, `step_skip`.
 
-API keys and SSH keys live in `secrets.bin` (Settings → API Keys). The host decrypts. Agents do not decrypt the file and do not get OS env vars for these names.
+## Agent + Role Addressing (`agent:role`)
 
-```
-curl -s http://127.0.0.1:8787/api/secrets
+`agent_send` and `message_agent` accept:
+
+- `"videoBot"` or `"videobot:runner"` — routes to the agent's Runner role (case-insensitive name or exact UUID).
+- `"videoBot:owner"` — routes to the agent's Owner role (configured `workflowOwnerAgentId` if separate, or self-owned with the agent's Owner model settings).
+
+## External Agent Setup (`mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "tecadrise": {
+      "url": "http://127.0.0.1:8787/mcp",
+      "headers": {
+        "Authorization": "Bearer <YOUR_TOKEN>"
+      }
+    }
+  }
+}
 ```
 
-`GET /api/secrets/:name` is 403. The UI reads values through the Electron main process. MCP `${env:NAME}` is filled from secrets.bin in the host.
+## Generic HTTP Tool Call Example
 
-## Security
-
-- Never returns secret values from GET endpoints.
-- Do not port-forward or expose `8787` outside the PC.
+```bash
+curl -s -X POST http://127.0.0.1:8787/api/tools/agent_send \
+  -H "Authorization: Bearer $TECADRISE_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"target":"videoBot:owner","text":"Review the latest workflow run."}'
+```

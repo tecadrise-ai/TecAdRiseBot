@@ -145,7 +145,7 @@ mockFile('electron/chatImages.ts', {
   chatImageUrl: () => '',
   saveChatImage: () => ({ url: '', filePath: '' }),
 });
-mockFile('electron/hostMcp.ts', { hostMcpExtras: () => ({ extraMcp: {} }) });
+mockFile('electron/mcpControlPlane.ts', { agentMcpExtras: () => ({ extraMcp: {} }) });
 mockFile('electron/connectors.ts', {
   absorbConnectorMcp: (x: unknown) => x,
   connectorMcpServers: async () => ({}),

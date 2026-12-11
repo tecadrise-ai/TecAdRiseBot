@@ -133,11 +133,7 @@ const fake = createFakeAgentTurn({
   handleMcp: (route, body) => svc.handleMcp(route, body),
   addMessage: (m) => messages.push(m),
   secrets: [],
-  ownerRoute: () => {
-    const url = augmenter?.({ id: 'O' })?.extraMcp ? Object.values(augmenter({ id: 'O' }).extraMcp || {})[0]?.url : undefined;
-    const m = url ? /\/mcp\/owner\/([^/]+)\/([^/?#]+)/.exec(url) : null;
-    return m ? { kind: 'owner' as const, agentId: decodeURIComponent(m[1]), token: m[2] } : null;
-  },
+  ownerRoute: () => ({ kind: 'owner', agentId: 'O', token: svc.ownerToken('O') }),
 });
 runTurnImpl = (opts) => fake.runAgentTurn(opts);
 svc.configureWorkflows({ getBaseUrl: () => 'http://127.0.0.1:8787', getWindow: () => null });

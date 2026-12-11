@@ -49,6 +49,7 @@ import { configureControlPlane, getBaseUrl, sendInterbot } from './controlPlane'
 import * as workflows from './workflows/service';
 import { workflowRunsDir } from './workflows/traceFiles';
 import { configureHostMcp } from './hostMcp';
+import { configureMcpControlPlane } from './mcpControlPlane';
 import { handleChatImages, registerChatImageScheme } from './chatImages';
 import { cheapDefaultConfig, shouldRecreateSdkAgent } from '../src/lib/modelOptions';
 import { openInDefaultBrowser as openAllowedExternal } from '../src/lib/openExternal';
@@ -553,6 +554,20 @@ function registerIpc() {
   ipcMain.handle('settings:setSystemMemory', (_e, text: string) => writeSystemMemory(String(text ?? '')));
   ipcMain.handle('settings:getGlobalMcp', () => readGlobalMcpJson());
   ipcMain.handle('settings:registerGlobalMcp', (_e, raw: string) => registerGlobalMcp(String(raw ?? '')));
+  ipcMain.handle('controlPlane:status', () => ({
+    baseUrl: getBaseUrl(),
+    mcpUrl: `${getBaseUrl()}/mcp`,
+    hasToken: secrets.hasControlPlaneToken(),
+  }));
+  ipcMain.handle('controlPlane:rotateToken', () => ({
+    ok: true as const,
+    token: secrets.rotateControlPlaneToken(),
+    mcpUrl: `${getBaseUrl()}/mcp`,
+  }));
+  ipcMain.handle('controlPlane:revealToken', () => ({
+    token: secrets.getControlPlaneToken(),
+  }));
+  ipcMain.handle('controlPlane:revokeToken', () => secrets.revokeControlPlaneToken());
 
   ipcMain.handle('models:list', async () => listModels());
 
@@ -673,7 +688,8 @@ app.whenReady().then(async () => {
   configureControlPlane({ getWindow: () => mainWindow, port: startPort });
   workflows.configureWorkflows({ getBaseUrl, getWindow: () => mainWindow });
   setZohoMailMcp(zohoMailMcp);
-  configureHostMcp({ getBaseUrl, isAgentBusy, sendInterbot });
+  configureHostMcp({ getBaseUrl, isAgentBusy, sendInterbot, onAgentUpdated: dropAgentHandle });
+  configureMcpControlPlane({ getBaseUrl, isAgentBusy, onAgentUpdated: dropAgentHandle });
   try {
     await startHttpApi();
   } catch (e) {

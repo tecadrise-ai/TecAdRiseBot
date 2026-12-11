@@ -1,11 +1,14 @@
 import { app, BrowserWindow } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
 import { v4 as uuid } from 'uuid';
 import * as db from './db';
 import * as secrets from './secrets';
 import { listModels as sdkListModels, runAgentTurn, isAgentBusy, cancelAgentRun, dropAgentHandle, broadcastUi } from './agentRunner';
 import { unpackAssistantBody } from '../src/lib/assistantBody';
 import { formatModelLabel, cheapDefaultConfig, shouldRecreateSdkAgent } from '../src/lib/modelOptions';
-import { startFromRoutine } from './workflows/service';
+import { resolveAgentTargetFromList, type ResolvedAgentTarget } from '../src/lib/agentTarget';
+import { ownerSettingsForRunner, startFromRoutine } from './workflows/service';
 import { workflowRunsDir } from './workflows/traceFiles';
 import {
   listConnectors,
@@ -264,24 +267,56 @@ export function getMessage(id: string) {
   return db.getMessage(id);
 }
 
+export function resolveAgentTarget(raw: string): ResolvedAgentTarget<db.AgentRow> {
+  return resolveAgentTargetFromList(raw, db.listAgents());
+}
+
 export async function sendChat(
   agentId: string,
   text: string,
-  opts?: { source?: 'user' | 'routine' | 'interbot' | 'http' }
+  opts?: { source?: 'user' | 'routine' | 'interbot' | 'http'; ownerOfRunnerId?: string }
 ) {
   if (isAgentBusy(agentId)) {
     throw new Error('Agent is busy');
   }
   const source = opts?.source === 'http' || !opts?.source ? 'user' : opts.source;
+  const modelOverride = opts?.ownerOfRunnerId ? ownerSettingsForRunner(opts.ownerOfRunnerId) : undefined;
   const ids = await runAgentTurn({
     agentId,
     userText: text,
     win: win(),
     source,
+    ...(opts?.ownerOfRunnerId
+      ? { extras: { ...(modelOverride ? { modelOverride } : {}), meta: { role: 'owner' } } }
+      : {}),
   });
   const user = db.getMessage(ids.userMessageId);
   const assistant = db.getMessage(ids.assistantMessageId);
   return { ...ids, user, assistant };
+}
+
+export async function sendChatToTarget(
+  target: string,
+  text: string,
+  opts?: { source?: 'user' | 'routine' | 'interbot' | 'http' }
+) {
+  const resolved = resolveAgentTarget(target);
+  const body =
+    resolved.role === 'owner' && resolved.targetAgent.id !== resolved.agent.id
+      ? `[Message from the chat of runner agent ${resolved.agent.name}]\n\n${text}`
+      : text;
+  const sent = await sendChat(resolved.targetAgent.id, body, {
+    source: opts?.source,
+    ...(resolved.ownerOfRunnerId ? { ownerOfRunnerId: resolved.ownerOfRunnerId } : {}),
+  });
+  return {
+    ...sent,
+    agentId: resolved.targetAgent.id,
+    addressedAgentId: resolved.agent.id,
+    addressedAgentName: resolved.agent.name,
+    role: resolved.role,
+    target: resolved.label,
+  };
 }
 
 export function getRunStatus(agentId: string) {
@@ -346,12 +381,15 @@ export async function runRoutineNow(id: string) {
   });
 }
 
-export async function sendInterbot(fromId: string, toId: string, text: string) {
+export async function sendInterbot(fromId: string, toTarget: string, text: string) {
   const from = db.getAgent(fromId);
-  const to = db.getAgent(toId);
-  if (!from || !to) throw new Error('Agent not found');
+  if (!from) throw new Error('Agent not found');
+  const resolved = resolveAgentTarget(toTarget);
+  if (resolved.targetAgent.id === fromId && resolved.role !== 'owner') {
+    throw new Error('An agent cannot message its own runner');
+  }
   const envelope = [
-    `Message from agent "${from.name}". Answer them in this turn.`,
+    `Message from agent "${from.name}"${resolved.role === 'owner' ? ` (addressed to ${resolved.label})` : ''}. Answer them in this turn.`,
     'The host returns your assistant reply to that agent. Do not message them back.',
     '',
     text,
@@ -360,21 +398,214 @@ export async function sendInterbot(fromId: string, toId: string, text: string) {
     id: uuid(),
     agentId: fromId,
     role: 'interbot',
-    content: `→ ${to.name}: ${text}`,
-    meta: JSON.stringify({ toAgentId: toId, direction: 'out' }),
+    content: `→ ${resolved.label}: ${text}`,
+    meta: JSON.stringify({ toAgentId: resolved.targetAgent.id, toRole: resolved.role, direction: 'out' }),
   });
   broadcastUi('chat:message', { agentId: fromId, message: out }, win());
-  const sent = await sendChat(toId, envelope, { source: 'interbot' });
+  const sent = await sendChat(resolved.targetAgent.id, envelope, {
+    source: 'interbot',
+    ...(resolved.ownerOfRunnerId ? { ownerOfRunnerId: resolved.ownerOfRunnerId } : {}),
+  });
   const reply = unpackAssistantBody(String(sent.assistant?.content || '')).answer.trim();
   const back = db.addMessage({
     id: uuid(),
     agentId: fromId,
     role: 'interbot',
-    content: `← ${to.name}: ${reply || '(empty)'}`,
-    meta: JSON.stringify({ toAgentId: toId, direction: 'in' }),
+    content: `← ${resolved.label}: ${reply || '(empty)'}`,
+    meta: JSON.stringify({ toAgentId: resolved.targetAgent.id, toRole: resolved.role, direction: 'in' }),
   });
   broadcastUi('chat:message', { agentId: fromId, message: back }, win());
-  return { ...sent, ok: true as const, to: to.name, toAgentId: toId, reply };
+  return {
+    ...sent,
+    ok: true as const,
+    to: resolved.label,
+    toAgentId: resolved.targetAgent.id,
+    role: resolved.role,
+    reply,
+  };
+}
+
+// ------------------------------------------------ Path-safe Memory & Skills
+
+function isInsideRoot(rootReal: string, candidate: string): boolean {
+  const rel = path.relative(rootReal, candidate);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+function resolveUnderRoot(rootDir: string, rel: string, forWrite = false): string | null {
+  const clean = String(rel || '').replace(/\\/g, '/').trim();
+  if (path.isAbsolute(clean) || /^[a-zA-Z]:/.test(clean) || clean.startsWith('//')) return null;
+  const rootReal = fs.realpathSync(rootDir);
+  const abs = path.resolve(rootReal, clean || '.');
+  if (!isInsideRoot(rootReal, abs)) return null;
+  if (fs.existsSync(abs)) {
+    try {
+      const real = fs.realpathSync(abs);
+      if (!isInsideRoot(rootReal, real)) return null;
+    } catch {
+      return null;
+    }
+  } else if (forWrite) {
+    let cur = path.dirname(abs);
+    while (cur && !fs.existsSync(cur)) {
+      const parent = path.dirname(cur);
+      if (parent === cur) break;
+      cur = parent;
+    }
+    try {
+      if (!isInsideRoot(rootReal, fs.realpathSync(cur))) return null;
+    } catch {
+      return null;
+    }
+  }
+  return abs;
+}
+
+export type MemoryScope = 'shared' | 'local';
+export type MemoryTarget = { scope?: MemoryScope; agentId?: string };
+
+function resolveMemoryRoot(target?: MemoryTarget): { root: string; scope: MemoryScope; label: string } {
+  const scope: MemoryScope = target?.scope === 'local' ? 'local' : 'shared';
+  if (scope === 'local') {
+    const agentId = String(target?.agentId || '').trim();
+    if (!agentId) throw new Error('agentId is required for local memory scope');
+    if (!db.getAgent(agentId)) throw new Error(`Agent not found: ${agentId}`);
+    const root = path.join(db.agentWorkspacePath(agentId), 'memory');
+    fs.mkdirSync(root, { recursive: true });
+    return { root, scope: 'local', label: 'local agent memory/' };
+  }
+  return { root: db.ensureMemoryDir(), scope: 'shared', label: 'shared Memory directory' };
+}
+
+export function listMemory(
+  relDir = '',
+  target?: MemoryTarget
+): { scope: MemoryScope; path: string; entries: Array<{ name: string; type: 'dir' | 'file'; size?: number }> } {
+  const { root, scope, label } = resolveMemoryRoot(target);
+  const abs = resolveUnderRoot(root, relDir);
+  if (!abs) throw new Error(`Path must stay inside ${label}`);
+  if (!fs.existsSync(abs)) throw new Error(`Not found: ${relDir || '.'}`);
+  const st = fs.statSync(abs);
+  if (!st.isDirectory()) throw new Error(`Not a directory: ${relDir || '.'}`);
+  const entries = fs
+    .readdirSync(abs)
+    .slice(0, 200)
+    .map((name) => {
+      try {
+        const s = fs.statSync(path.join(abs, name));
+        return s.isDirectory()
+          ? { name, type: 'dir' as const }
+          : { name, type: 'file' as const, size: s.size };
+      } catch {
+        return { name, type: 'file' as const };
+      }
+    });
+  return { scope, path: relDir || '.', entries };
+}
+
+export function readMemory(
+  relPath: string,
+  target?: MemoryTarget
+): { scope: MemoryScope; path: string; content: string; truncated: boolean } {
+  const { root, scope, label } = resolveMemoryRoot(target);
+  const abs = resolveUnderRoot(root, relPath);
+  if (!abs) throw new Error(`Path must stay inside ${label}`);
+  if (!fs.existsSync(abs)) throw new Error(`Not found: ${relPath}`);
+  if (fs.statSync(abs).isDirectory()) throw new Error(`Is a directory: ${relPath}`);
+  const raw = fs.readFileSync(abs, 'utf8');
+  return { scope, path: relPath, content: raw.slice(0, 64_000), truncated: raw.length > 64_000 };
+}
+
+export function writeMemory(
+  relPath: string,
+  content: string,
+  target?: MemoryTarget
+): { ok: true; scope: MemoryScope; path: string; bytes: number } {
+  const { root, scope, label } = resolveMemoryRoot(target);
+  const abs = resolveUnderRoot(root, relPath, true);
+  if (!abs) throw new Error(`Path must stay inside ${label}`);
+  if (fs.existsSync(abs) && fs.statSync(abs).isDirectory()) throw new Error(`Is a directory: ${relPath}`);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, 'utf8');
+  return { ok: true, scope, path: relPath, bytes: Buffer.byteLength(content, 'utf8') };
+}
+
+export function searchMemory(
+  query: string,
+  limit = 30,
+  target?: MemoryTarget
+): { scope: MemoryScope; query: string; matches: Array<{ path: string; line: number; text: string }> } {
+  const q = String(query || '').trim();
+  if (!q) throw new Error('query is required');
+  const { root, scope } = resolveMemoryRoot(target);
+  const needle = q.toLowerCase();
+  const maxHits = Math.min(Math.max(1, Number(limit) || 30), 100);
+  const matches: Array<{ path: string; line: number; text: string }> = [];
+  const walk = (dir: string, relBase: string) => {
+    if (matches.length >= maxHits) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (matches.length >= maxHits) return;
+      const full = path.join(dir, entry.name);
+      const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        walk(full, rel);
+      } else if (entry.isFile()) {
+        try {
+          const st = fs.statSync(full);
+          if (st.size > 512_000) continue;
+          const lines = fs.readFileSync(full, 'utf8').split(/\r?\n/);
+          for (let i = 0; i < lines.length && matches.length < maxHits; i++) {
+            if (lines[i].toLowerCase().includes(needle)) {
+              matches.push({ path: rel, line: i + 1, text: lines[i].slice(0, 240) });
+            }
+          }
+        } catch {
+          /* skip unreadable */
+        }
+      }
+    }
+  };
+  walk(root, '');
+  return { scope, query: q, matches };
+}
+
+export function listSkills(): { skills: Array<{ name: string; description: string; files: string[] }> } {
+  const root = db.ensureSkillsDir();
+  const out: Array<{ name: string; description: string; files: string[] }> = [];
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const dir = path.join(root, entry.name);
+    const files = fs.readdirSync(dir).slice(0, 50);
+    let description = '';
+    const skillMd = path.join(dir, 'SKILL.md');
+    if (fs.existsSync(skillMd)) {
+      try {
+        const raw = fs.readFileSync(skillMd, 'utf8').slice(0, 2000);
+        const m = /^description:\s*(.+)$/m.exec(raw);
+        if (m) description = m[1].trim();
+      } catch {
+        /* ignore */
+      }
+    }
+    out.push({ name: entry.name, description, files });
+  }
+  out.sort((a, b) => a.name.localeCompare(b.name));
+  return { skills: out };
+}
+
+export function readSkill(name: string, file = 'SKILL.md'): { name: string; file: string; content: string; truncated: boolean } {
+  const cleanName = String(name || '').trim();
+  if (!cleanName || /[\\/]/.test(cleanName) || cleanName === '.' || cleanName === '..') {
+    throw new Error('Invalid skill name');
+  }
+  const rel = `${cleanName}/${String(file || 'SKILL.md').trim() || 'SKILL.md'}`;
+  const root = db.ensureSkillsDir();
+  const abs = resolveUnderRoot(root, rel);
+  if (!abs || !fs.existsSync(abs) || fs.statSync(abs).isDirectory()) {
+    throw new Error(`Skill file not found: ${rel}`);
+  }
+  const raw = fs.readFileSync(abs, 'utf8');
+  return { name: cleanName, file: String(file || 'SKILL.md'), content: raw.slice(0, 64_000), truncated: raw.length > 64_000 };
 }
 
 export function getPublicSettings() {

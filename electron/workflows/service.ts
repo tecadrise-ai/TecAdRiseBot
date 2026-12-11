@@ -117,7 +117,7 @@ function commit(run: WorkflowRun): WorkflowRun {
   return run;
 }
 
-function ownerToken(agentId: string): string {
+export function ownerToken(agentId: string): string {
   let t = ownerTokens.get(agentId);
   if (!t) {
     t = crypto.randomBytes(18).toString('hex');
@@ -134,10 +134,9 @@ function ownerUrl(agentId: string): string {
   return `${getBaseUrl()}/mcp/owner/${encodeURIComponent(agentId)}/${ownerToken(agentId)}`;
 }
 
-export function ownerMcpExtras(agentId: string): TurnExtras {
-  return {
-    extraMcp: { [OWNER_MCP_NAME]: { type: 'http', url: ownerUrl(agentId) } },
-  };
+export function ownerMcpExtras(_agentId: string): TurnExtras {
+  // Unified Control Plane MCP (`tecadrise`) already includes owner workflow tools for every agent.
+  return {};
 }
 
 function ownerMcpOnly(agentId: string): TurnExtras {
@@ -445,6 +444,18 @@ function ownerTools(agentId: string): McpTool[] {
 
 // ------------------------------------------------------------------ MCP entry
 
+export function getRunnerTools(runId: string): McpTool[] {
+  return runnerTools(runId);
+}
+
+export function getOwnerTools(agentId: string): McpTool[] {
+  return ownerTools(agentId);
+}
+
+export function getRunRecord(runId: string): WorkflowRun | null {
+  return store.getRun(runId);
+}
+
 export type McpRoute = { kind: 'run'; runId: string; token: string } | { kind: 'owner'; agentId: string; token: string };
 
 function safeEqual(a: string, b: string): boolean {
@@ -686,7 +697,13 @@ async function runTurn(run: WorkflowRun, role: 'runner' | 'review' | 'fix', wf: 
     userText = runnerKickoff(run, engine.runnerView(run), started ? 'start' : 'resume');
     const runnerAgent = db.getAgent(run.runnerAgentId);
     extras = {
-      extraMcp: { [RUNNER_MCP_NAME]: { type: 'http', url: runnerUrl(run) } },
+      extraMcp: {
+        [RUNNER_MCP_NAME]: {
+          type: 'http',
+          url: `${getBaseUrl()}/mcp`,
+          headers: { Authorization: `Bearer tcr_run_${run.id}.${run.token}` },
+        },
+      },
       modelOverride: byokRoleFromConfig(runnerAgent?.config) || wf?.settings.runner,
       checklistBlock: RUNNER_RULES,
       meta: { workflow: { runId: run.id, role } },

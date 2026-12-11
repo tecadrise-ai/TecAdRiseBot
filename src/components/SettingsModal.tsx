@@ -1977,6 +1977,396 @@ type Props = {
   onRefresh: () => Promise<void>;
 };
 
+type CpScope = 'external' | 'owner' | 'runner' | 'run';
+
+const CONTROL_PLANE_TOOL_GROUPS: Array<{
+  group: string;
+  scopes: CpScope[];
+  tools: string[];
+  notes: string;
+}> = [
+  {
+    group: 'Agents (App-wide)',
+    scopes: ['external'],
+    tools: ['agent_list', 'agent_get', 'agent_create', 'agent_update', 'agent_delete', 'agent_send', 'agent_stop', 'agent_messages'],
+    notes: 'Create/edit/delete agents and chat from external tools. agent_send accepts "name", "name:runner", or "name:owner".',
+  },
+  {
+    group: 'Self & Soul (Read)',
+    scopes: ['runner', 'owner', 'external'],
+    tools: ['agent_self', 'soul_get'],
+    notes: 'Read current agent identity, model, sandbox state, and Soul instructions.',
+  },
+  {
+    group: 'Soul (Write)',
+    scopes: ['owner', 'external'],
+    tools: ['soul_set'],
+    notes: 'Update Soul instructions. Runners cannot rewrite their own Soul.',
+  },
+  {
+    group: 'Peers & Interbot',
+    scopes: ['runner', 'owner', 'external'],
+    tools: ['list_peers', 'message_agent'],
+    notes: 'Discover peers with runner/owner roles and send messages using "name", "name:runner", or "name:owner".',
+  },
+  {
+    group: 'Routines (Read)',
+    scopes: ['runner', 'owner', 'external'],
+    tools: ['routine_list'],
+    notes: 'Inspect scheduled routines.',
+  },
+  {
+    group: 'Routines (Write / Trigger)',
+    scopes: ['owner', 'external'],
+    tools: ['routine_save', 'routine_delete', 'routine_run'],
+    notes: 'Create, edit, delete, or trigger routines (owner = own agent; external = any agent).',
+  },
+  {
+    group: 'Workflows (Read)',
+    scopes: ['runner', 'owner', 'external'],
+    tools: ['workflow_list', 'workflow_get', 'run_status'],
+    notes: 'List/inspect step workflow definitions and current run status.',
+  },
+  {
+    group: 'Workflows (Owner Control)',
+    scopes: ['owner', 'external'],
+    tools: ['workflow_save', 'review_verdict', 'fix_step', 'retry_step', 'abort_run', 'resume_run'],
+    notes: 'Save workflows, approve/reject step reviews, and fix/retry/abort blocked runs.',
+  },
+  {
+    group: 'Workflows (Runner Step)',
+    scopes: ['run'],
+    tools: ['step_current', 'step_done', 'step_fail', 'step_skip'],
+    notes: 'Exclusive to workflow runner step turns (run Bearer token). Reports progress on the single active step.',
+  },
+  {
+    group: 'Memory (L2 & L3 Wiki)',
+    scopes: ['runner', 'owner', 'external'],
+    tools: ['memory_list', 'memory_read', 'memory_write', 'memory_search'],
+    notes: 'LLM wiki access: scope="local" for per-agent workspace/memory/ (L2) or scope="shared" for app-wide wiki (L3).',
+  },
+  {
+    group: 'Skills',
+    scopes: ['runner', 'owner', 'external'],
+    tools: ['skill_list', 'skill_read'],
+    notes: 'Browse and read SKILL.md files from the shared Skills directory.',
+  },
+  {
+    group: 'Connectors, Secrets & Settings',
+    scopes: ['runner', 'owner', 'external'],
+    tools: ['list_secret_names', 'show_connector', 'settings_get', 'models_list'],
+    notes: 'List secret names (never values), open/inspect Connectors, read public settings, and list models.',
+  },
+  {
+    group: 'Local Workspace',
+    scopes: ['runner', 'owner'],
+    tools: ['list_dir', 'read_file', 'write_file', 'shell'],
+    notes: 'Scoped to the agent workspace when Sandbox is OFF. Omitted when Sandbox VM is ON (use tecadrise-sandbox instead).',
+  },
+];
+
+const SANDBOX_TOOL_GROUPS: Array<{
+  group: string;
+  scopes: Array<'agent' | 'host'>;
+  tools: string[];
+  notes: string;
+}> = [
+  {
+    group: 'VM Lifecycle & Config',
+    scopes: ['agent'],
+    tools: ['sandbox_start', 'sandbox_stop', 'sandbox_status', 'sandbox_config'],
+    notes: 'Boot, stop, inspect, and view/update Firecracker microVM resources (vCPU, RAM, idle timeout, network).',
+  },
+  {
+    group: 'VM Workspace & Shell',
+    scopes: ['agent'],
+    tools: ['exec', 'read_file', 'write_file'],
+    notes: 'Run Linux commands and read/write files inside /workspace (isolated VM disk or optional mounted workspace). Shared secrets live in /workspace/.sbx/keys.env.',
+  },
+  {
+    group: 'In-VM Browser',
+    scopes: ['agent'],
+    tools: ['browser_open', 'browser_click', 'browser_type', 'browser_snapshot', 'screenshot'],
+    notes: 'Drive Chromium inside the isolated microVM and capture DOM snapshots or screenshots.',
+  },
+  {
+    group: 'Host Admin (Electron only)',
+    scopes: ['host'],
+    tools: ['sandbox_images', 'sandbox_register', 'sandbox_new_token', 'sandbox_unregister', 'sandbox_reset_image', 'sandbox_set_workspace'],
+    notes: 'Called exclusively by TecAdRiseBot host UI using the sandbox admin key. Never exposed to agents.',
+  },
+];
+
+const SCOPE_STYLE: Record<CpScope | 'agent' | 'host', { bg: string; fg: string; label: string }> = {
+  external: { bg: '#dbe6fd', fg: '#1e3a8a', label: 'external' },
+  owner: { bg: '#e8e6fb', fg: '#4c3f91', label: 'owner' },
+  runner: { bg: '#e6f4ea', fg: '#1e6b3a', label: 'runner' },
+  run: { bg: '#fbdccc', fg: '#9a3412', label: 'run' },
+  agent: { bg: '#e6f4ea', fg: '#1e6b3a', label: 'agent VM' },
+  host: { bg: '#dbe6fd', fg: '#1e3a8a', label: 'host admin' },
+};
+
+function ControlPlaneToolsTable() {
+  return (
+    <div style={{ marginTop: 8 }}>
+      <p className="hint" style={{ marginBottom: 10 }}>
+        All built-in capabilities are served through one Streamable HTTP endpoint (<code>POST http://127.0.0.1:8787/mcp</code> and{' '}
+        <code>POST /api/tools/:name</code>) authenticated by role-scoped Bearer tokens:
+        {' '}<span style={{ background: '#dbe6fd', color: '#1e3a8a', padding: '1px 6px', borderRadius: 5, fontSize: 11, fontWeight: 600 }}>external</span> (Cursor/Claude/scripts, Settings → MCP),
+        {' '}<span style={{ background: '#e8e6fb', color: '#4c3f91', padding: '1px 6px', borderRadius: 5, fontSize: 11, fontWeight: 600 }}>owner</span> (Owner chat / review / fix),
+        {' '}<span style={{ background: '#e6f4ea', color: '#1e6b3a', padding: '1px 6px', borderRadius: 5, fontSize: 11, fontWeight: 600 }}>runner</span> (normal chat &amp; routines — cannot modify own Soul/Routines/Workflows), and
+        {' '}<span style={{ background: '#fbdccc', color: '#9a3412', padding: '1px 6px', borderRadius: 5, fontSize: 11, fontWeight: 600 }}>run</span> (workflow runner step turns).
+      </p>
+      <div style={{ border: '1px solid #e3e3e6', borderRadius: 12, overflow: 'hidden', background: '#fff' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+          <thead>
+            <tr style={{ background: '#f6f6f7', textAlign: 'left', borderBottom: '1px solid #e3e3e6' }}>
+              <th style={{ padding: '8px 10px', width: '18%', fontWeight: 600 }}>Group</th>
+              <th style={{ padding: '8px 10px', width: '18%', fontWeight: 600 }}>Scopes</th>
+              <th style={{ padding: '8px 10px', width: '34%', fontWeight: 600 }}>Tools</th>
+              <th style={{ padding: '8px 10px', width: '30%', fontWeight: 600 }}>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            {CONTROL_PLANE_TOOL_GROUPS.map((row, idx) => (
+              <tr
+                key={row.group}
+                style={{
+                  borderTop: idx === 0 ? 'none' : '1px solid #ececef',
+                  verticalAlign: 'top',
+                }}
+              >
+                <td style={{ padding: '8px 10px', fontWeight: 600, color: '#1a1a1a' }}>{row.group}</td>
+                <td style={{ padding: '8px 10px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {row.scopes.map((sc) => (
+                      <span
+                        key={sc}
+                        style={{
+                          background: SCOPE_STYLE[sc].bg,
+                          color: SCOPE_STYLE[sc].fg,
+                          padding: '1px 6px',
+                          borderRadius: 5,
+                          fontSize: 11,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {SCOPE_STYLE[sc].label}
+                      </span>
+                    ))}
+                  </div>
+                </td>
+                <td style={{ padding: '8px 10px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {row.tools.map((t) => (
+                      <code
+                        key={t}
+                        style={{
+                          background: '#f3f3f5',
+                          padding: '1px 5px',
+                          borderRadius: 4,
+                          fontSize: 11.5,
+                          color: '#222',
+                        }}
+                      >
+                        {t}
+                      </code>
+                    ))}
+                  </div>
+                </td>
+                <td style={{ padding: '8px 10px', color: '#55555a', lineHeight: 1.4 }}>{row.notes}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function SandboxMcpToolsTable() {
+  return (
+    <div style={{ marginTop: 8 }}>
+      <p className="hint" style={{ marginBottom: 10 }}>
+        Attached automatically as <code>tecadrise-sandbox</code> (via local proxy <code>/mcp/sandbox/:agentId/:token</code>) whenever Sandbox mode is enabled for an agent. Replaces local Windows file/shell tools with an isolated Firecracker Linux microVM.
+      </p>
+      <div style={{ border: '1px solid #e3e3e6', borderRadius: 12, overflow: 'hidden', background: '#fff' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+          <thead>
+            <tr style={{ background: '#f6f6f7', textAlign: 'left', borderBottom: '1px solid #e3e3e6' }}>
+              <th style={{ padding: '8px 10px', width: '18%', fontWeight: 600 }}>Group</th>
+              <th style={{ padding: '8px 10px', width: '14%', fontWeight: 600 }}>Scope</th>
+              <th style={{ padding: '8px 10px', width: '36%', fontWeight: 600 }}>Tools</th>
+              <th style={{ padding: '8px 10px', width: '32%', fontWeight: 600 }}>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            {SANDBOX_TOOL_GROUPS.map((row, idx) => (
+              <tr
+                key={row.group}
+                style={{
+                  borderTop: idx === 0 ? 'none' : '1px solid #ececef',
+                  verticalAlign: 'top',
+                }}
+              >
+                <td style={{ padding: '8px 10px', fontWeight: 600, color: '#1a1a1a' }}>{row.group}</td>
+                <td style={{ padding: '8px 10px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {row.scopes.map((sc) => (
+                      <span
+                        key={sc}
+                        style={{
+                          background: SCOPE_STYLE[sc].bg,
+                          color: SCOPE_STYLE[sc].fg,
+                          padding: '1px 6px',
+                          borderRadius: 5,
+                          fontSize: 11,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {SCOPE_STYLE[sc].label}
+                      </span>
+                    ))}
+                  </div>
+                </td>
+                <td style={{ padding: '8px 10px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {row.tools.map((t) => (
+                      <code
+                        key={t}
+                        style={{
+                          background: '#f3f3f5',
+                          padding: '1px 5px',
+                          borderRadius: 4,
+                          fontSize: 11.5,
+                          color: '#222',
+                        }}
+                      >
+                        {t}
+                      </code>
+                    ))}
+                  </div>
+                </td>
+                <td style={{ padding: '8px 10px', color: '#55555a', lineHeight: 1.4 }}>{row.notes}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function ControlPlaneMcpCard() {
+  const [info, setInfo] = useState<{ baseUrl: string; mcpUrl: string; hasToken: boolean } | null>(null);
+  const [token, setToken] = useState('');
+  const [note, setNote] = useState('');
+
+  useEffect(() => {
+    void window.tecapi.controlPlane.status().then(setInfo).catch(() => {});
+  }, []);
+
+  const snippet = info
+    ? JSON.stringify(
+        {
+          mcpServers: {
+            tecadrise: {
+              url: info.mcpUrl,
+              headers: { Authorization: `Bearer ${token || '<YOUR_TOKEN>'}` },
+            },
+          },
+        },
+        null,
+        2
+      )
+    : '';
+
+  return (
+    <div className="connector-block" style={{ marginBottom: 16 }}>
+      <div className="connector-row">
+        <div>
+          <div className="connector-name">Control Plane MCP (External Agents)</div>
+          <div className={`connector-state ${info?.hasToken ? 'on' : 'off'}`}>
+            {info?.hasToken ? `Active — ${info.mcpUrl}` : `Disabled — generate a Bearer token to connect Cursor IDE, Claude Code, or scripts`}
+          </div>
+        </div>
+        <div className="connector-actions">
+          <button
+            type="button"
+            className="primary"
+            onClick={() =>
+              void (async () => {
+                const res = await window.tecapi.controlPlane.rotateToken();
+                setToken(res.token);
+                setInfo((cur) => (cur ? { ...cur, hasToken: true, mcpUrl: res.mcpUrl } : { baseUrl: '', mcpUrl: res.mcpUrl, hasToken: true }));
+                setNote('New Bearer token saved in secrets.bin.');
+              })()
+            }
+          >
+            {info?.hasToken ? 'Rotate token' : 'Generate token'}
+          </button>
+          {info?.hasToken ? (
+            <>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() =>
+                  void (async () => {
+                    if (token) {
+                      setToken('');
+                      return;
+                    }
+                    const res = await window.tecapi.controlPlane.revealToken();
+                    setToken(res.token || '');
+                  })()
+                }
+              >
+                {token ? 'Hide' : 'Reveal'}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() =>
+                  void (async () => {
+                    await window.tecapi.controlPlane.revokeToken();
+                    setToken('');
+                    setInfo((cur) => (cur ? { ...cur, hasToken: false } : cur));
+                    setNote('Token revoked. External MCP access disabled.');
+                  })()
+                }
+              >
+                Revoke
+              </button>
+            </>
+          ) : null}
+        </div>
+      </div>
+      {info?.hasToken ? (
+        <div className="connector-fields">
+          <p className="hint">
+            Paste into Cursor / Claude Code <code>mcp.json</code>, or call <code>POST {info.baseUrl}/api/tools/&lt;tool_name&gt;</code> with the same Bearer header.
+            Address any agent as <code>name</code>, <code>name:runner</code>, or <code>name:owner</code>.
+          </p>
+          <pre style={{ margin: '8px 0', padding: 10, borderRadius: 8, background: '#f6f6f7', fontSize: 12, overflowX: 'auto' }}>
+            {snippet}
+          </pre>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              void navigator.clipboard?.writeText(snippet);
+              setNote('Copied mcp.json snippet.');
+            }}
+          >
+            Copy mcp.json
+          </button>
+        </div>
+      ) : null}
+      {note ? <p className="status" style={{ marginTop: 6 }}>{note}</p> : null}
+    </div>
+  );
+}
+
 export function SettingsModal({ open, initialTab, highlightConnector, onClose, settings, onRefresh }: Props) {
   const [tab, setTab] = useState<Tab>('general');
   const [archDoc, setArchDoc] = useState<{ name: string; text: string } | null>(null);
@@ -2300,6 +2690,7 @@ export function SettingsModal({ open, initialTab, highlightConnector, onClose, s
 
             {tab === 'mcp' && (
               <section>
+                <ControlPlaneMcpCard />
                 <h2>Common MCP</h2>
                 <p className="hint">
                   Catalog for every agent. Connected apps and these servers attach for every agent.
@@ -2451,6 +2842,10 @@ export function SettingsModal({ open, initialTab, highlightConnector, onClose, s
                       height={520}
                       label="How updateTodos workflows work: routine Prompt list, agent translates to todos, auto-continue"
                     />
+                    <h3 className="arch-sub">Control Plane MCP (tecadrise)</h3>
+                    <ControlPlaneToolsTable />
+                    <h3 className="arch-sub">Sandbox MCP (tecadrise-sandbox)</h3>
+                    <SandboxMcpToolsTable />
                     <div className="arch-end-space" />
                   </>
                 )}

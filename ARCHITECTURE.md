@@ -5,29 +5,29 @@ Local Windows Electron app. Named agents have chat, Soul, routines, workflows, a
 **Host contract:** connected apps and catalog tools are available to every agent. Tool schemas are the capability list. Secrets stay in `secrets.bin`. The model never decrypts that file.
 
 ```
-You / Routine / Interbot / Local API
+You / Routine / Interbot / External Control Plane MCP
         |
         v
    HOST (Electron)
-        |  1. Bind connected apps + catalog + this agent’s JSON + host tools. The model chooses tools.
+        |  1. Bind `tecadrise` Control Plane MCP (Bearer-scoped) + connected apps + catalog + agent JSON (+ optional Sandbox VM).
         |  2. Fill MCP ${env:NAME} from secrets.bin
         |  3. SYSTEM.md + MEMORY.md + holdings paths + Soul
         v
    Cursor SDK or BYOK  -->  model
         v
-   Workspace, memory wiki, skills, connectors
+   Workspace (or Sandbox VM), memory wiki, skills, connectors
 ```
 
 ```
 User -> UI -> Main process -> Cursor SDK or BYOK -> model
               |- Scheduler: routines, workflow turns
-              |- Workflow MCP + tecadrise-host MCP + HTTP connectors on 127.0.0.1:8787
+              |- Unified Control Plane MCP (`POST /mcp`, `POST /api/tools/:name`) + connector proxies on 127.0.0.1:8787
               |- SQLite + App data: workspaces, memory, skills, secrets.bin
 ```
 
 ## This message
 
-Every turn binds **every connected app**, the **MCP catalog**, this agent’s JSON, and `tecadrise-host` (`message_agent`, `list_peers`, `list_secret_names`, `show_connector`). No per-agent ticks. A new catalog server is for every agent once it is in Settings → MCP. Disconnected apps get `show_connector` and the Connectors pane, not a dead schema dump. The model decides whether to call a tool.
+Every turn binds **every connected app**, the **MCP catalog**, this agent’s JSON, and the unified **`tecadrise`** Control Plane MCP server (authenticated with a capability-scoped Bearer token: `soul_*`, `routine_*`, `workflow_*`, `memory_*`, `skill_*`, `list_peers`, `message_agent` with `agent:owner` / `agent:runner` addressing, `list_secret_names`, `show_connector`, plus workspace file/shell tools when Sandbox is OFF). External agents connect to the same `POST /mcp` endpoint using an admin Bearer token from Settings → MCP. Disconnected apps get `show_connector` and the Connectors pane, not a dead schema dump. The model decides whether to call a tool.
 
 SYSTEM.md and MEMORY.md are inlined every turn. This file stays a Settings document. The memory directory path is in the prompt; MEMORY.md says how to use it.
 
@@ -35,14 +35,15 @@ SYSTEM.md and MEMORY.md are inlined every turn. This file stays a Settings docum
 
 | What | Where | How it is used |
 | --- | --- | --- |
-| API keys, SSH keys, tokens | `secrets.bin` (Settings → API Keys) | Host fills MCP `${env:NAME}`. `list_secret_names` returns names. HTTP `GET /api/secrets/:name` is 403. |
+| API keys, SSH keys, tokens | `secrets.bin` (Settings → API Keys / MCP) | Host fills MCP `${env:NAME}` and validates Control Plane Bearer tokens. `list_secret_names` returns names only; raw values are never exposed over MCP or HTTP. |
 | Cursor SDK key | same file, host-only | Never in the model. |
 | BYOK provider keys | same file, Settings → BYOK | Host-decrypt only. Never git, Soul, Memory, or OS env. Connectors are HTTP, never npx. |
 | Connectors | Settings → Connectors | Bound every turn when the account is connected. Every agent can use them. HTTP MCP only. |
 | Extra MCP | Settings → MCP catalog | Bound every turn for every agent. Agent JSON is extra for that agent. |
 | Soul | agent `instructions` | In the host prompt. |
-| Shared facts | Memory directory | Path in the prompt. MEMORY.md (inlined) says how to use it. |
-| Private notes | workspace `memory.md` | Workspace path in the prompt. |
+| Short-term memory | recent chat + workspace `memory.md` | Active working notes (local workspace or mounted `/workspace` in Sandbox VM). |
+| Long-term local memory | `<workspace>/memory/` | Per-agent LLM wiki (`index.md`, `notes/`, `log.md`, `raw/`) via `memory_*` tools (`scope: "local"`). |
+| Long-term shared memory | App Memory directory | App-wide shared LLM wiki via `memory_*` tools (`scope: "shared"`). `MEMORY.md` (inlined) explains all 3 levels. |
 | Skills | Skills directory | Index in the prompt. The agent opens `SKILL.md` when that skill helps. Product skill: `tecadrisebot`. |
 
 No OS env for secrets.bin names. Do not decrypt `secrets.bin`. Do not write keys to Soul, memory, disk, or `~/.ssh`.

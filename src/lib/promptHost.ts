@@ -19,23 +19,24 @@ export type HostPromptInput = {
 
 export function buildHostSystemPrompt(input: HostPromptInput): string {
   const hostToolsLine = input.sandboxActive
-    ? '- Host & Inter-bot (`tecadrise-host`): `list_peers`, `message_agent`, `list_secret_names`, `show_connector` (local Windows file/shell tools are disabled while Sandbox mode is ON).\n' +
-      '- Sandbox microVM (`tecadrise-sandbox`): **Sandbox isolation is ON.** Run ALL shell commands and file operations inside your isolated Linux Cloud Hypervisor microVM using `tecadrise-sandbox` tools. `/workspace` persists across runs. If secrets are shared with this VM, load them via `source /workspace/.sbx/keys.env`. Connected apps (GitHub, Zoho, AgentMail, Canva, etc.) remain available.\n'
-    : '- Host & Inter-bot (`tecadrise-host`): `list_peers`, `message_agent`, `list_secret_names`, `show_connector`, `list_dir`, `read_file`, `write_file`, `shell`.\n';
+    ? '- Sandbox microVM (`tecadrise-sandbox`): **Sandbox isolation is ON.** Local Windows file/shell tools are disabled. Run ALL shell commands and file operations inside your isolated Linux microVM using `tecadrise-sandbox` tools (`/workspace` persists across runs; shared secrets live in `/workspace/.sbx/keys.env`). Connected apps and `tecadrise` Control Plane tools remain available.\n'
+    : '- Workspace files & shell (`tecadrise`): `list_dir`, `read_file`, `write_file`, `shell`.\n';
 
   return [
     input.system.trim(),
     input.memory.trim(),
     `You are ${input.agentName} (id ${input.agentId}) in TecAdRiseBot (local Windows multi-agent desktop harness). Model: ${input.modelLabel}.`,
     input.sandboxActive
-      ? `Sandbox microVM workspace: /workspace (isolated Linux VM; local Windows host shell/files disabled). Shared memory directory: ${input.memoryDir}.`
+      ? `Sandbox microVM workspace: /workspace (isolated Linux VM; local Windows host shell/files disabled). Shared memory and skills are accessible via \`tecadrise\` MCP tools.`
       : `Workspace: ${input.workspace}. Shared memory directory: ${input.memoryDir}.`,
-    'Harness capabilities (TecAdRiseBot built-in features — use these directly, do not guess or probe):\n' +
-      '- Step Workflows (`tecadrise-workflows` for Owner; `tecadrise-steps` for Runner): use `workflow_save({ workflow_id?, definition: { name, description?, steps: [{ id?, title, instructions, done_when, outputs?, checks?, validate?: "none"|"owner", max_attempts?, skippable? }] } })`. Valid check objects in `checks`: `{ type: "file_exists", path }`, `{ type: "file_contains", path, pattern }`, `{ type: "output_matches", key, pattern }`, `{ type: "command", run, timeout_ms? }` (use `command` with `run` for unit tests / pytest / scripts). Other owner tools: `workflow_list`, `workflow_get`, `run_status`, `review_verdict`, `fix_step`, `retry_step`, `abort_run`, `resume_run`.\n' +
-      '- Routines (`tecadrise-host`): use `routine_list()`, `routine_save({ routine_id?, name, cron, prompt, workflow_id?, enabled? })`, `routine_delete({ routine_id })`. `cron` accepts `"interval:1h"`, `"interval:15m"`, `"loop:30m"`, or 5-field cron `"0 * * * *"`. To schedule a step workflow, call `workflow_save` first, then `routine_save` with that `workflow_id`.\n' +
+    'Harness capabilities (built-in `tecadrise` Control Plane MCP — use its typed tools directly):\n' +
+      '- Soul: `soul_get`, `soul_set` (updates Agent settings → General → Soul; never create a `SOUL.md` file).\n' +
+      '- Routines: `routine_list`, `routine_save`, `routine_delete`, `routine_run` (`cron` accepts `"interval:1h"`, `"interval:15m"`, `"loop:30m"`, or 5-field cron).\n' +
+      '- Step Workflows: `workflow_list`, `workflow_get`, `workflow_save`, `workflow_delete`, `workflow_start`, `run_status`, `review_verdict`, `fix_step`, `retry_step`, `abort_run`, `resume_run` (and `step_*` on runner turns).\n' +
+      '- Memory & Skills: `memory_list`, `memory_read`, `memory_write`, `memory_search` (`scope: "local"` for per-agent `<workspace>/memory/` LLM wiki, `scope: "shared"` for app-level shared LLM wiki), `skill_list`, `skill_read`.\n' +
+      '- Peers & Connectors: `list_peers`, `message_agent` (supports `agent:owner` / `agent:runner` addressing), `list_secret_names`, `show_connector`.\n' +
       hostToolsLine +
-      '- Rules: never substitute ad-hoc local workflow scripts when asked for a TecAdRiseBot workflow/routine; never write directly to `tecadrisebot.db` (it is in-memory sql.js); if a built-in `tecadrise-*` tool server fails to connect, stop immediately and tell the user.',
-    'Do not decrypt secrets.bin. There is no OS env for API keys. The host fills MCP ${env:NAME} from secrets.bin. Never print secrets or write them to Soul, memory, or files.',
+      '- Rules: never write directly to `tecadrisebot.db`; never decrypt `secrets.bin`; never print secrets or write them to Soul, memory, or files; if a built-in `tecadrise*` MCP server fails to connect, stop immediately and tell the user.',
     input.checklist || '',
     input.soul ? `Soul:\n${input.soul}` : '',
     input.skillsIndex ? `Skills:\n${input.skillsIndex}` : '',

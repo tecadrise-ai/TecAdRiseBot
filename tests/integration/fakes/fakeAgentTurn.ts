@@ -20,10 +20,18 @@ export type FakeTurnStep = {
 
 export type HandleMcp = (route: McpRoute, body: unknown) => Promise<{ replies: JsonRpcReply[] } | null>;
 
-function mcpUrl(extras?: TurnExtras): string | null {
+function routeFromExtras(extras?: TurnExtras): McpRoute | null {
   const servers = extras?.extraMcp || {};
-  const first = Object.values(servers)[0];
-  return first && typeof first.url === 'string' ? first.url : null;
+  for (const srv of Object.values(servers)) {
+    const auth = typeof srv?.headers?.Authorization === 'string' ? srv.headers.Authorization : '';
+    const mRun = /^Bearer\s+tcr_run_([^.]+)\.(.+)$/.exec(auth);
+    if (mRun) return { kind: 'run', runId: mRun[1], token: mRun[2] };
+    if (typeof srv?.url === 'string') {
+      const r = routeFromMcpUrl(srv.url);
+      if (r) return r;
+    }
+  }
+  return null;
 }
 
 export function routeFromMcpUrl(url: string): McpRoute | null {
@@ -62,15 +70,14 @@ export function createFakeAgentTurn(opts: {
     extras?: TurnExtras;
   }): Promise<{ assistantMessageId: string; stopped?: boolean }> {
     const role = String((input.extras?.meta as { workflow?: { role?: string } } | undefined)?.workflow?.role || 'unknown');
-    const url = mcpUrl(input.extras);
-    const fromExtras = url ? routeFromMcpUrl(url) : null;
+    const fromExtras = routeFromExtras(input.extras);
     if (fromExtras && 'token' in fromExtras) opts.secrets.push(fromExtras.token);
 
     const step = i < script.length ? script[i++] : undefined;
     const tool = step?.tool ?? null;
     turns.push({ role, agentId: input.agentId, userText: input.userText, tool });
 
-    let route = fromExtras;
+    let route = fromExtras ?? (role !== 'runner' ? opts.ownerRoute?.() ?? null : null);
     if (step?.as === 'owner') {
       const ownerServer = Object.values(input.extras?.extraMcp || {}).find((s) => /\/mcp\/owner\//.test(String(s.url || '')));
       route = (ownerServer?.url ? routeFromMcpUrl(ownerServer.url) : null) || opts.ownerRoute?.() || route;

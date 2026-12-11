@@ -17,7 +17,7 @@ import { maybeNotifyChatDone } from './notify.ts';
 import { parseMcpJson, mergeMcpServers, mcpJsonFromServers, type McpServers } from '../src/lib/mcpConfig.ts';
 import { buildHostSystemPrompt } from '../src/lib/promptHost.ts';
 import { labelsFromUnknown, mergeUsed } from '../src/lib/usedHoldings.ts';
-import { hostMcpExtras } from './hostMcp.ts';
+import { agentMcpExtras } from './mcpControlPlane.ts';
 import { isSandboxActive, sandboxMcpExtras } from './sandboxProxy.ts';
 import { runWithTrace, traceEnd, traceLlm, traceStart, traceTool } from './trace/write.ts';
 import { continuePrompt, MAX_AUTO_CONTINUE, shouldResumeTurn } from '../src/lib/autoContinue.ts';
@@ -857,12 +857,18 @@ async function runAgentTurnInner(opts: {
   const baseAgent = db.getAgent(opts.agentId);
   if (!baseAgent) throw new Error('Agent not found');
   const sandboxOn = isSandboxActive(baseAgent.id);
+  const turnMeta = opts.extras?.meta as { role?: string; workflow?: { role?: string } } | undefined;
+  const wfRole = turnMeta?.workflow?.role;
+  const mcpRole: 'owner' | 'runner' =
+    turnMeta?.role === 'owner' || wfRole === 'owner' || wfRole === 'review' || wfRole === 'fix'
+      ? 'owner'
+      : 'runner';
   const extras = opts.extras?.noAugment
-    ? opts.extras
+    ? mergeExtras(sandboxMcpExtras(baseAgent.id), opts.extras)
     : mergeExtras(
         { extraDirs: [db.ensureSkillsDir()] },
         mergeExtras(
-          hostMcpExtras(baseAgent.id),
+          agentMcpExtras(baseAgent.id, mcpRole),
           mergeExtras(
             sandboxMcpExtras(baseAgent.id),
             mergeExtras(turnAugmenter?.(baseAgent, { userText: opts.userText, source: opts.source }), opts.extras)

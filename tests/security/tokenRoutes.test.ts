@@ -25,6 +25,7 @@ const electron = {
 };
 mock.module('electron', { namedExports: electron, defaultExport: electron });
 
+const adminTok = `tcr_${crypto.randomBytes(24).toString('hex')}`;
 const githubPat = 'ghs_security_test_token_xxxxxxxx';
 const falKey = 'fal_security_test_key_xxxxxxxx';
 const zohoTok = crypto.randomBytes(18).toString('hex');
@@ -36,13 +37,23 @@ let connectorsBlob: Record<string, unknown> = {
 
 const runs = new Map<string, { id: string; run_json: string; [k: string]: unknown }>();
 const db = {
-  getAgent: (id: string) => (id === 'A' || id === 'R' || id === 'O' ? { id, name: id, enabled: 1 } : null),
+  getAgent: (id: string) => (id === 'A' || id === 'R' || id === 'O' ? { id, name: id, enabled: 1, model: '', sandbox_enabled: 0 } : null),
   agentWorkspacePath: (id: string) => {
     const d = path.join(userData, 'w', id);
     fs.mkdirSync(d, { recursive: true });
     return d;
   },
-  listAgents: () => [],
+  listAgents: () => [{ id: 'A', name: 'A', enabled: 1 }, { id: 'R', name: 'R', enabled: 1 }, { id: 'O', name: 'O', enabled: 1 }],
+  listMessages: () => [],
+  listRoutines: () => [],
+  getAgentSoul: () => '',
+  setAgentSoul: () => undefined,
+  saveRoutine: () => ({ id: 'rt1' }),
+  deleteRoutine: () => true,
+  getRoutine: () => null,
+  createAgent: () => ({ id: 'new' }),
+  updateAgent: () => ({ id: 'A' }),
+  deleteAgent: () => true,
   dbAll: (sql: string, params: Record<string, unknown> | unknown[] = {}) => {
     const s = sql.replace(/\s+/g, ' ');
     if (s.includes('FROM workflow_runs WHERE id')) {
@@ -75,32 +86,44 @@ const secrets = {
   keepSecret: (input: string, stored?: string) => input || stored || '',
   MASK: '***',
   agentSecretNames: () => [],
+  getControlPlaneToken: () => adminTok,
 };
 mock.module(pathToFileURL(path.join(root, 'electron/secrets.ts')).href, { namedExports: secrets, defaultExport: secrets });
-const cp = { getBaseUrl: () => 'http://127.0.0.1:9' };
+const cp = {
+  getBaseUrl: () => 'http://127.0.0.1:9',
+  getPublicSettings: () => ({ hasApiKey: true, accountName: 'Local', selectedModel: 'composer-2.5', apiPort: 9 }),
+  sendChatToTarget: async () => ({ ok: true, agentId: 'A', role: 'runner', reply: 'ok' }),
+  sendInterbot: async () => ({ ok: true, to: 'R', toAgentId: 'R', role: 'runner', reply: 'ok' }),
+  stopChat: () => true,
+  listMemory: () => [],
+  readMemory: () => ({ path: 'a.md', content: '' }),
+  writeMemory: () => ({ ok: true, path: 'a.md' }),
+  searchMemory: () => [],
+  listSkills: () => [],
+  readSkill: () => ({ name: 's', content: '' }),
+};
 mock.module(pathToFileURL(path.join(root, 'electron/controlPlane.ts')).href, { namedExports: cp, defaultExport: cp });
 mock.module(pathToFileURL(path.join(root, 'electron/agentRunner.ts')).href, {
   namedExports: { isAgentBusy: () => false, setTurnAugmenter: () => undefined, runAgentTurn: async () => ({ assistantMessageId: 'x' }) },
   defaultExport: {},
 });
+mock.module(pathToFileURL(path.join(root, 'electron/sandboxProxy.ts')).href, {
+  namedExports: { isSandboxActive: () => false },
+  defaultExport: {},
+});
 
-const host = await import('../../electron/hostMcp.ts');
+const mcpCp = await import('../../electron/mcpControlPlane.ts');
 const connectors = await import('../../electron/connectors.ts');
 const zoho = await import('../../electron/zohoMail.ts');
 const svc = await import('../../electron/workflows/service.ts');
 
-host.configureHostMcp({
-  getBaseUrl: () => 'http://127.0.0.1:9',
-  isAgentBusy: () => false,
-  sendInterbot: async () => ({ ok: true as const, to: 'x', toAgentId: 'x', reply: 'x' }),
-});
+mcpCp.configureMcpControlPlane({ getBaseUrl: () => 'http://127.0.0.1:9', isAgentBusy: () => false });
 svc.configureWorkflows({ getBaseUrl: () => 'http://127.0.0.1:9', getWindow: () => null });
 
 const ping = { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} };
 
-function hostTok(id: string) {
-  const url = host.hostMcpExtras(id).extraMcp['tecadrise-host']?.url || '';
-  return /\/mcp\/host\/[^/]+\/([^/?#]+)/.exec(url)?.[1] || '';
+function agentBearer(id: string, role: 'runner' | 'owner' = 'runner') {
+  return mcpCp.agentMcpExtras(id, role).extraMcp.tecadrise?.headers?.Authorization || '';
 }
 
 async function assertNulls(label: string, fn: (tok: string) => Promise<unknown>, good: string) {
@@ -111,33 +134,69 @@ async function assertNulls(label: string, fn: (tok: string) => Promise<unknown>,
   }
 }
 
-test('security: host MCP rejects wrong empty short other-agent and unknown agent tokens', async () => {
-  const a = hostTok('A');
-  await assertNulls('host', (t) => host.handleHostMcp('A', t, ping), a);
-  assert.equal(await host.handleHostMcp('A', hostTok('R'), ping), null);
-  assert.equal(await host.handleHostMcp('no-such-agent', a, ping), null);
-  const ok = await host.handleHostMcp('A', a, ping);
-  assert.ok(ok && ok.replies.length >= 1);
+test('security: unified Control Plane MCP rejects bad/empty/short/wrong-prefix Bearer tokens', async () => {
+  await assertNulls('external', (t) => mcpCp.handleUnifiedMcp(`Bearer ${t}`, ping), adminTok);
+  assert.equal(await mcpCp.handleUnifiedMcp(undefined, ping), null);
+  assert.equal(await mcpCp.handleUnifiedMcp(adminTok, ping), null);
+
+  const ok = await mcpCp.handleUnifiedMcp(`Bearer ${adminTok}`, ping);
+  assert.ok(ok && ok.replies.length === 1);
+  const tools = ((ok.replies[0].result as { tools?: Array<{ name: string }> })?.tools || []).map((t) => t.name);
+  assert.ok(tools.includes('agent_list'));
+  assert.ok(tools.includes('agent_send'));
+  assert.ok(tools.includes('soul_set'));
+  assert.ok(!tools.includes('step_done'), 'external token must not expose runner-only step_done');
 });
 
-test('security: github and fal MCP reject wrong empty and different-length tokens', async () => {
-  const gh = crypto.createHash('sha256').update(`github-mcp:${githubPat}`).digest('hex').slice(0, 32);
-  const fal = crypto.createHash('sha256').update(`fal-mcp:${falKey}`).digest('hex').slice(0, 32);
-  await assertNulls('github', (t) => connectors.handleGithubMcp(t, ping), gh);
-  await assertNulls('fal', (t) => connectors.handleFalMcp(t, ping), fal);
-  const gOk = await connectors.handleGithubMcp(gh, ping);
-  const fOk = await connectors.handleFalMcp(fal, ping);
-  assert.ok(gOk);
-  assert.ok(fOk);
+test('security: runner Bearer token cannot modify own Soul/Routines/Workflows or forge owner token', async () => {
+  const authRunnerA = agentBearer('A', 'runner');
+  const rawRunnerA = authRunnerA.replace(/^Bearer /, '');
+  await assertNulls('runner', (t) => mcpCp.handleUnifiedMcp(`Bearer ${t}`, ping), rawRunnerA);
+
+  // Swap agentId or upgrade prefix runner -> owner with A's runner secret -> must reject
+  assert.equal(await mcpCp.handleUnifiedMcp(`Bearer ${rawRunnerA.replace('tcr_runner_A.', 'tcr_runner_R.')}`, ping), null);
+  assert.equal(await mcpCp.handleUnifiedMcp(`Bearer ${rawRunnerA.replace('tcr_runner_A.', 'tcr_owner_A.')}`, ping), null);
+
+  const res = await mcpCp.handleUnifiedMcp(authRunnerA, ping);
+  assert.ok(res);
+  const tools = ((res.replies[0].result as { tools?: Array<{ name: string }> })?.tools || []).map((t) => t.name);
+  assert.ok(tools.includes('soul_get'));
+  assert.ok(tools.includes('routine_list'));
+  assert.ok(tools.includes('workflow_list'));
+  assert.ok(!tools.includes('soul_set'), 'runner must not modify own Soul');
+  assert.ok(!tools.includes('routine_save'), 'runner must not modify own Routines');
+  assert.ok(!tools.includes('workflow_save'), 'runner must not modify own Workflows');
+  assert.ok(!tools.includes('review_verdict'), 'runner must not approve reviews');
+  assert.ok(!tools.includes('agent_create'), 'runner must not access external admin tools');
+
+  for (const forbidden of ['soul_set', 'routine_save', 'workflow_save', 'review_verdict', 'agent_create']) {
+    const denied = await mcpCp.handleHttpToolCall(authRunnerA, forbidden, {});
+    assert.equal(denied.status, 404, `runner call to ${forbidden} should be denied`);
+  }
 });
 
-test('security: zoho MCP rejects wrong empty and different-length tokens', async () => {
-  await assertNulls('zoho', (t) => zoho.handleZohoMcp(t, ping), zohoTok);
-  const ok = await zoho.handleZohoMcp(zohoTok, ping);
-  assert.ok(ok);
+test('security: owner Bearer token can control own agent but cannot call external agent_create or step_done', async () => {
+  const authOwnerA = agentBearer('A', 'owner');
+  const rawOwnerA = authOwnerA.replace(/^Bearer /, '');
+  await assertNulls('owner', (t) => mcpCp.handleUnifiedMcp(`Bearer ${t}`, ping), rawOwnerA);
+  assert.equal(await mcpCp.handleUnifiedMcp(`Bearer ${rawOwnerA.replace('tcr_owner_A.', 'tcr_owner_R.')}`, ping), null);
+
+  const res = await mcpCp.handleUnifiedMcp(authOwnerA, ping);
+  assert.ok(res);
+  const tools = ((res.replies[0].result as { tools?: Array<{ name: string }> })?.tools || []).map((t) => t.name);
+  assert.ok(tools.includes('soul_set'));
+  assert.ok(tools.includes('routine_save'));
+  assert.ok(tools.includes('workflow_save'));
+  assert.ok(tools.includes('review_verdict'));
+  assert.ok(!tools.includes('agent_create'), 'owner token must not expose external agent_create');
+  assert.ok(!tools.includes('step_done'), 'owner token must not expose run-only step_done');
+
+  const denied = await mcpCp.handleHttpToolCall(authOwnerA, 'agent_create', { name: 'evil' });
+  assert.equal(denied.status, 404);
+  assert.equal((denied.body as { ok?: boolean }).ok, false);
 });
 
-test('security: workflow run and owner MCP reject wrong empty short and other-agent tokens', async () => {
+test('security: workflow run Bearer token exposes only step_* tools and rejects bad tokens', async () => {
   const engine = await import('../../src/lib/workflow/engine.ts');
   const store = await import('../../electron/workflows/store.ts');
   const def = (await import('../../src/lib/workflow/definition.ts')).normalizeDefinition({
@@ -158,12 +217,25 @@ test('security: workflow run and owner MCP reject wrong empty short and other-ag
     now: 1,
   });
   store.saveRun(run2);
-  await assertNulls('run', (t) => svc.handleMcp({ kind: 'run', runId: run2.id, token: t }, ping), run2.token);
-  const ownerUrl = svc.ownerMcpExtras('O').extraMcp['tecadrise-workflows']?.url || '';
-  const ownerTok = /\/mcp\/owner\/[^/]+\/([^/?#]+)/.exec(ownerUrl)?.[1] || '';
-  await assertNulls('owner', (t) => svc.handleMcp({ kind: 'owner', agentId: 'O', token: t }, ping), ownerTok);
-  assert.equal(await svc.handleMcp({ kind: 'owner', agentId: 'O', token: hostTok('A') }, ping), null);
-  assert.equal(await svc.handleMcp({ kind: 'owner', agentId: 'missing', token: ownerTok }, ping), null);
-  assert.ok(await svc.handleMcp({ kind: 'run', runId: run2.id, token: run2.token }, ping));
-  assert.ok(await svc.handleMcp({ kind: 'owner', agentId: 'O', token: ownerTok }, ping));
+  const runBearer = `tcr_run_${run2.id}.${run2.token}`;
+  await assertNulls('run', (t) => mcpCp.handleUnifiedMcp(`Bearer ${t}`, ping), runBearer);
+
+  const ok = await mcpCp.handleUnifiedMcp(`Bearer ${runBearer}`, ping);
+  assert.ok(ok);
+  const tools = ((ok.replies[0].result as { tools?: Array<{ name: string }> })?.tools || []).map((t) => t.name);
+  assert.deepEqual(tools.sort(), ['step_current', 'step_done', 'step_fail', 'step_skip']);
+});
+
+test('security: github and fal MCP reject wrong empty and different-length tokens', async () => {
+  const gh = crypto.createHash('sha256').update(`github-mcp:${githubPat}`).digest('hex').slice(0, 32);
+  const fal = crypto.createHash('sha256').update(`fal-mcp:${falKey}`).digest('hex').slice(0, 32);
+  await assertNulls('github', (t) => connectors.handleGithubMcp(t, ping), gh);
+  await assertNulls('fal', (t) => connectors.handleFalMcp(t, ping), fal);
+  assert.ok(await connectors.handleGithubMcp(gh, ping));
+  assert.ok(await connectors.handleFalMcp(fal, ping));
+});
+
+test('security: zoho MCP rejects wrong empty and different-length tokens', async () => {
+  await assertNulls('zoho', (t) => zoho.handleZohoMcp(t, ping), zohoTok);
+  assert.ok(await zoho.handleZohoMcp(zohoTok, ping));
 });

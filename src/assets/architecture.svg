@@ -35,15 +35,15 @@
     <rect class="card" x="40" y="154" width="290" height="72" rx="12"/>
     <text class="title" x="60" y="182">Routine</text><text class="sub" x="60" y="206">Schedule, workflow</text>
   </g>
-  <g data-tip="Host tool message_agent. Waits for { reply }. Target must be idle. Do not curl.">
+  <g data-tip="Control Plane tool message_agent. Supports agent:runner and agent:owner addressing. Waits for { reply }. Target must be idle.">
     <rect class="card" x="40" y="238" width="290" height="72" rx="12"/>
-    <text class="title" x="60" y="266">Other agent</text><text class="sub" x="60" y="290">message_agent</text>
+    <text class="title" x="60" y="266">Other agent</text><text class="sub" x="60" y="290">message_agent · :owner / :runner</text>
   </g>
-  <g data-tip="http://127.0.0.1:8787, local only. GET /api catalog. GET /api/awareness is JSON holdings (names, no values). GET /api/secrets lists names. GET /api/secrets/NAME is 403. Secrets stay in the host.">
+  <g data-tip="http://127.0.0.1:8787, local only. Unified Streamable HTTP MCP (POST /mcp) and HTTP bridge (POST /api/tools/:name) with role-scoped Bearer tokens: external (app-wide), owner (agent control), runner (work only), run (workflow step_*). Supports agent:owner / agent:runner addressing.">
     <rect class="card" x="40" y="322" width="290" height="88" rx="12"/>
-    <text class="title" x="60" y="350">Local API :8787</text>
-    <text class="sub" x="60" y="372">holdings JSON, secret names</text>
-    <text class="sub" x="60" y="392">host MCP, workflows, chat</text>
+    <text class="title" x="60" y="350">Control Plane MCP :8787</text>
+    <text class="sub" x="60" y="372">POST /mcp · /api/tools/:name</text>
+    <text class="sub" x="60" y="392">Bearer external / owner / runner / run</text>
   </g>
 
   <path class="arrow" d="M348 250 H392 M384 242 L393 250 L384 258"/>
@@ -62,8 +62,8 @@
     </g>
   </g>
   <g class="purple">
-    <g data-tip="Connected apps + MCP catalog for every agent, plus this agent's JSON and tecadrise-host. HTTP connectors only, never npx. Bound as tools, not pasted as a name list.">
-      <rect x="426" y="174" width="348" height="28" rx="6"/><text class="lname" x="440" y="193">MCP shared</text><text class="ldesc" x="760" y="193">HTTP tools</text>
+    <g data-tip="Unified tecadrise Control Plane MCP (Bearer token: Soul, Routines, Workflows, Memory, Skills, Peers), connected apps, MCP catalog, this agent's JSON, and optional tecadrise-sandbox microVM. Bound as tools, not pasted as a name list.">
+      <rect x="426" y="174" width="348" height="28" rx="6"/><text class="lname" x="440" y="193">tecadrise MCP + Connectors</text><text class="ldesc" x="760" y="193">Bearer HTTP</text>
     </g>
     <g data-tip="Agent gear Runtime: Cursor SDK (default) or BYOK. BYOK uses a provider and token from Settings → BYOK in secrets.bin. Same host prompt and HTTP connectors either way.">
       <rect x="426" y="206" width="348" height="28" rx="6"/><text class="lname" x="440" y="225">Cursor SDK or BYOK</text><text class="ldesc" x="760" y="225">this agent</text>
@@ -109,24 +109,37 @@
   <path class="arrow" d="M808 250 H852 M844 242 L853 250 L844 258"/>
 
   <text class="col" x="1015" y="58">Works in</text>
-  <g data-tip="App data, workspaces, agent id. The only place the agent writes files. memory.md is private. Never write secrets here.">
-    <rect class="card" x="870" y="70" width="290" height="72" rx="12"/>
-    <text class="title" x="890" y="98">Own workspace</text><text class="sub" x="890" y="122">Files, memory.md</text>
+  <g data-tip="Level 1 — Short-term / working memory: recent N chat messages + per-agent memory.md in local workspace or mounted /workspace in Sandbox VM. Never write secrets here.">
+    <rect class="card" x="870" y="70" width="290" height="68" rx="12"/>
+    <text class="title" x="890" y="96">Own workspace</text>
+    <rect x="1062" y="80" width="84" height="20" rx="6" fill="#fbdccc"/>
+    <text x="1104" y="94" font-size="11" font-weight="600" fill="#9a3412" text-anchor="middle">L1 Short-term</text>
+    <text class="sub" x="890" y="120">memory.md · Local or Sandbox VM</text>
   </g>
-  <g data-tip="App data, memory: index.md, notes/, log.md. Path is in the prompt. The agent decides when to read. No secrets.">
-    <rect class="card" x="870" y="154" width="290" height="72" rx="12"/>
-    <text class="title" x="890" y="182">Shared memory</text><text class="sub" x="890" y="206">All agents · MEMORY.md</text>
+  <g data-tip="Level 2 — Long-term local memory: private per-agent LLM wiki under <workspace>/memory/ (index.md, notes/, log.md, raw/) via memory_* tools with scope='local'. No secrets.">
+    <rect class="card" x="870" y="150" width="290" height="68" rx="12"/>
+    <text class="title" x="890" y="176">Local memory</text>
+    <rect x="1068" y="160" width="78" height="20" rx="6" fill="#e8e6fb"/>
+    <text x="1107" y="174" font-size="11" font-weight="600" fill="#4c3f91" text-anchor="middle">L2 Local wiki</text>
+    <text class="sub" x="890" y="200">workspace/memory/ · scope: local</text>
   </g>
-  <g data-tip="Runner does one step. App runs hard checks. Owner reviews and fixes, never runs. Workflow MCP attaches every turn.">
-    <rect class="card" x="870" y="238" width="290" height="72" rx="12"/>
-    <text class="title" x="890" y="266">Workflows</text><text class="sub" x="890" y="290">Runner runs, Owner fixes</text>
+  <g data-tip="Level 3 — Long-term app-level shared memory: app-wide LLM wiki (index.md, notes/, log.md, raw/) shared across all agents via memory_* tools with scope='shared'. No secrets.">
+    <rect class="card" x="870" y="230" width="290" height="68" rx="12"/>
+    <text class="title" x="890" y="256">Shared memory</text>
+    <rect x="1062" y="240" width="84" height="20" rx="6" fill="#dbe6fd"/>
+    <text x="1104" y="254" font-size="11" font-weight="600" fill="#1e3a8a" text-anchor="middle">L3 Shared wiki</text>
+    <text class="sub" x="890" y="280">App-level LLM wiki · scope: shared</text>
+  </g>
+  <g data-tip="Runner does one step (run Bearer token: step_* tools only). App runs hard checks. Owner reviews and fixes (agent Bearer token: workflow_* tools).">
+    <rect class="card" x="870" y="310" width="290" height="68" rx="12"/>
+    <text class="title" x="890" y="336">Workflows</text><text class="sub" x="890" y="360">Runner runs, Owner fixes</text>
   </g>
   <g data-tip="Settings → Connectors. HTTP MCP only, never npx. Attached on every work turn when connected. Every agent can use them. Off: show_connector opens this pane.">
-    <rect class="card" x="870" y="322" width="290" height="72" rx="12"/>
-    <text class="title" x="890" y="350">Connectors</text><text class="sub" x="890" y="374">HTTP · all agents</text>
+    <rect class="card" x="870" y="390" width="290" height="68" rx="12"/>
+    <text class="title" x="890" y="416">Connectors</text><text class="sub" x="890" y="440">HTTP · all agents</text>
   </g>
-  <g data-tip="Settings → API Keys and Settings → BYOK. Host decrypts. Names via list_secret_names. GET /api/secrets/:name is 403. Cursor key and BYOK tokens are host-only.">
-    <rect class="card" x="870" y="406" width="290" height="72" rx="12"/>
-    <text class="title" x="890" y="434">secrets.bin</text><text class="sub" x="890" y="458">keys, BYOK, MCP env</text>
+  <g data-tip="Settings → API Keys, BYOK, and Control Plane MCP token. Host decrypts. Names via list_secret_names. Raw secret values are never exposed over MCP or HTTP.">
+    <rect class="card" x="870" y="470" width="290" height="68" rx="12"/>
+    <text class="title" x="890" y="496">secrets.bin</text><text class="sub" x="890" y="520">keys, BYOK, MCP token</text>
   </g>
 </svg>

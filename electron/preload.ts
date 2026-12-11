@@ -123,6 +123,14 @@ const api = {
   controlPlane: {
     info: (): Promise<{ port: number; baseUrl: string }> =>
       ipcRenderer.invoke('controlPlane:info'),
+    status: (): Promise<{ baseUrl: string; mcpUrl: string; hasToken: boolean }> =>
+      ipcRenderer.invoke('controlPlane:status'),
+    rotateToken: (): Promise<{ ok: true; token: string; mcpUrl: string }> =>
+      ipcRenderer.invoke('controlPlane:rotateToken'),
+    revealToken: (): Promise<{ token: string }> =>
+      ipcRenderer.invoke('controlPlane:revealToken'),
+    revokeToken: (): Promise<{ ok: true }> =>
+      ipcRenderer.invoke('controlPlane:revokeToken'),
   },
   sidebar: {
     get: (): Promise<string> => ipcRenderer.invoke('sidebar:get'),

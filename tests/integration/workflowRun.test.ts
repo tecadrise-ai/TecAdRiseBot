@@ -236,11 +236,7 @@ const fake = createFakeAgentTurn({
   handleMcp: (route, body) => svc.handleMcp(route, body),
   addMessage: (m) => messages.push(m),
   secrets: secretsPlanted,
-  ownerRoute: () => {
-    const extras = augmenter?.({ id: 'O' });
-    const url = extras?.extraMcp ? Object.values(extras.extraMcp)[0]?.url : undefined;
-    return url ? routeFromMcpUrl(url) : null;
-  },
+  ownerRoute: () => ({ kind: 'owner', agentId: 'O', token: svc.ownerToken('O') }),
 });
 runTurnImpl = (opts) => fake.runAgentTurn(opts);
 

@@ -1,8 +1,8 @@
 import type { RunnerEnvelope } from '../../src/lib/workflow/engine.ts';
 import type { WorkflowRun } from '../../src/lib/workflow/types.ts';
 
-export const RUNNER_MCP_NAME = 'tecadrise-steps';
-export const OWNER_MCP_NAME = 'tecadrise-workflows';
+export const RUNNER_MCP_NAME = 'tecadrise';
+export const OWNER_MCP_NAME = 'tecadrise';
 
 /** Replaces the [Checklist tool] block for runner turns. */
 export const RUNNER_RULES =

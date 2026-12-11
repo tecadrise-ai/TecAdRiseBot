@@ -197,15 +197,20 @@ mockFile('electron/connectors.ts', {
   connectorMcpServers: async () => ({}),
   listConnectors: () => [],
 });
+const agentBearerTok = `tcr_agent_sdk.${crypto.randomBytes(18).toString('hex')}`;
+mockFile('electron/mcpControlPlane.ts', {
+  agentMcpExtras: () => ({
+    extraMcp: {
+      tecadrise: {
+        url: 'http://127.0.0.1:9/mcp',
+        headers: { Authorization: `Bearer ${agentBearerTok}` },
+      },
+    },
+  }),
+});
 
 const { runWithTrace, setTraceSecretsFn, setTraceUserDataFn, traceEnd, traceStart } = await import('../../src/lib/trace/runtime.ts');
 const { runByokCompletion } = await import('../../electron/byok/runner.ts');
-const host = await import('../../electron/hostMcp.ts');
-host.configureHostMcp({
-  getBaseUrl: () => 'http://127.0.0.1:9',
-  isAgentBusy: () => false,
-  sendInterbot: async () => ({ ok: true as const, to: 'x', toAgentId: 'x', reply: 'x' }),
-});
 
 const { runAgentTurn, setCursorSdkLoader } = await import('../../electron/agentRunner.ts');
 const svc = await import('../../electron/workflows/service.ts');
@@ -291,14 +296,15 @@ test('security: canaries never leak into traces, UI, db messages, or console', a
       result: okResult('sdk-ok'),
     },
   ]);
-  const hostUrl = host.hostMcpExtras('sdk').extraMcp['tecadrise-host']?.url || '';
-  const hostTok = /\/mcp\/host\/[^/]+\/([^/?#]+)/.exec(hostUrl)?.[1];
-  if (hostTok) canaries.push(hostTok);
+  canaries.push(agentBearerTok);
   setTraceSecretsFn(() => [...canaries]);
   await runAgentTurn({
     agentId: 'sdk',
     userText: 'hello',
-    extras: { noAugment: true, extraMcp: { host: { type: 'http', url: hostUrl } } },
+    extras: {
+      noAugment: true,
+      extraMcp: { tecadrise: { url: 'http://127.0.0.1:9/mcp', headers: { Authorization: `Bearer ${agentBearerTok}` } } },
+    },
   });
 
   const def = normalizeDefinition({
@@ -332,8 +338,7 @@ test('security: canaries never leak into traces, UI, db messages, or console', a
     now: Date.now(),
   });
   store.saveRun(run);
-  const ownerUrl = svc.ownerMcpExtras('O').extraMcp['tecadrise-workflows']?.url || '';
-  const ownerTok = /\/mcp\/owner\/[^/]+\/([^/?#]+)/.exec(ownerUrl)?.[1];
+  const ownerTok = svc.ownerToken('O');
   if (ownerTok) canaries.push(ownerTok);
   setTraceSecretsFn(() => [...canaries]);
   const tool = async (route: Parameters<typeof svc.handleMcp>[0], name: string, args: Record<string, unknown>) => {

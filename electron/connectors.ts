@@ -353,6 +353,9 @@ export type ConnectorRow = {
   url?: string;
   hasUrl?: boolean;
   hasFingerprint?: boolean;
+  hasAdminKey?: boolean;
+  reachable?: boolean;
+  healthError?: string;
 };
 
 export function listConnectors(): ConnectorRow[] {

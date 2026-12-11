@@ -1,11 +1,33 @@
 // Per-agent sandbox registration against the global Sandbox MCP connector.
 // Admin calls (images, register, new token, unregister, reset) use the admin key from Settings → Connectors.
 // Agent calls (settings, stop) use the agent's own token. Tokens stay in the main process and are never returned.
-import { callSandboxTool } from './sandboxMcp.ts';
+import { callSandboxTool, checkSandboxUrl, isLoopback } from './sandboxMcp.ts';
 import { buildKeysEnv, KEYS_ENV_PATH } from './sandboxKeys.ts';
 
-export type SandboxSettings = { image: string; vcpu: number; ram_mb: number; network: boolean; idle_minutes: number };
-export type SandboxEditable = Omit<SandboxSettings, 'image'>;
+export type SandboxSettings = {
+  image: string;
+  vcpu: number;
+  ram_mb: number;
+  network: boolean;
+  idle_minutes: number;
+  mountWorkspace?: boolean;
+};
+export type SandboxEditable = Omit<SandboxSettings, 'image' | 'mountWorkspace'>;
+
+export function isLocalSandboxUrl(rawUrl: string): boolean {
+  const checked = checkSandboxUrl(rawUrl);
+  return checked.ok && isLoopback(checked.url.hostname);
+}
+
+/** Convert a Windows drive-letter path (C:\Users\...) to a WSL mount path (/mnt/c/Users/...). */
+export function windowsPathToWsl(winPath: string): string | null {
+  const s = String(winPath || '').trim();
+  const m = s.match(/^([a-zA-Z]):[\\/](.*)$/);
+  if (!m) return null;
+  const drive = m[1].toLowerCase();
+  const rest = m[2].replace(/\\/g, '/').replace(/^\/+/, '');
+  return `/mnt/${drive}/${rest}`;
+}
 
 export type SandboxDeps = {
   server: () => { url: string; certPem: string } | null;
@@ -18,6 +40,7 @@ export type SandboxDeps = {
   secretValues: () => Record<string, string>;
   getAllowed: (agentId: string) => string[];
   setAllowed: (agentId: string, names: string[]) => void;
+  workspacePath?: (agentId: string) => string;
   call: typeof callSandboxTool;
 };
 
@@ -28,6 +51,8 @@ export type SandboxState = {
   tokenRejected?: boolean;
   enabled?: boolean;
   running?: boolean;
+  canMountWorkspace?: boolean;
+  mountWorkspace?: boolean;
   settings?: SandboxSettings;
   error?: string;
 };
@@ -122,26 +147,45 @@ export function sandboxAgents(deps: SandboxDeps) {
     },
 
     async state(agentId: string): Promise<SandboxState> {
-      if (!deps.server()) return { ready: false, error: NOT_READY };
-      const base = { ready: true, hasAdminKey: Boolean(deps.adminKey()), enabled: deps.getEnabled(agentId) };
-      if (!deps.getToken(agentId)) return { ...base, registered: false };
+      const srv = deps.server();
+      if (!srv) return { ready: false, error: NOT_READY };
+      const canMountWorkspace = isLocalSandboxUrl(srv.url) && Boolean(deps.workspacePath && windowsPathToWsl(deps.workspacePath(agentId)));
+      const base = {
+        ready: true,
+        hasAdminKey: Boolean(deps.adminKey()),
+        enabled: deps.getEnabled(agentId),
+        canMountWorkspace,
+      };
+      if (!deps.getToken(agentId)) return { ...base, registered: false, mountWorkspace: false };
       const cfg = await asAgent(agentId, 'sandbox_config');
       if (!cfg.ok) {
         if ('status' in cfg && cfg.status === 401) return { ...base, registered: false, tokenRejected: true };
         return { ...base, registered: true, error: cfg.error };
       }
+      const cfgData = cfg.data as Record<string, unknown>;
       const st = await asAgent(agentId, 'sandbox_status');
       return {
         ...base,
         registered: true,
-        settings: toSettings(cfg.data as Record<string, unknown>),
+        mountWorkspace: Boolean(cfgData.custom_workspace),
+        settings: toSettings(cfgData),
         running: st.ok ? Boolean((st.data as Record<string, unknown>).running) : undefined,
       };
     },
 
     async register(agentId: string, s: SandboxSettings): Promise<SandboxResult> {
       if (deps.getToken(agentId)) return { ok: false, error: 'Already registered. Unregister first to start over.' };
-      const r = await admin('sandbox_register', { agent: agentId, image: String(s.image || ''), ...editable(s) });
+      const args: Record<string, unknown> = { agent: agentId, image: String(s.image || ''), ...editable(s) };
+      if (s.mountWorkspace) {
+        const srv = deps.server();
+        if (!srv || !isLocalSandboxUrl(srv.url)) {
+          return { ok: false, error: 'Mount local workspace is only supported when Sandbox MCP runs locally (WSL on this PC).' };
+        }
+        const wsl = deps.workspacePath ? windowsPathToWsl(deps.workspacePath(agentId)) : null;
+        if (!wsl) return { ok: false, error: 'Could not map this agent workspace path to WSL.' };
+        args.workspace = wsl;
+      }
+      const r = await admin('sandbox_register', args);
       if (!r.ok) return { ok: false, error: r.error, alreadyRegistered: /already registered/i.test(r.error) };
       const token = String((r.data as Record<string, unknown>).token || '');
       if (!token) return { ok: false, error: 'sandbox-mcp returned no token.' };
@@ -151,6 +195,23 @@ export function sandboxAgents(deps: SandboxDeps) {
       const k = await pushKeys(agentId);
       if (!k.ok) return { ok: true, error: `Registered, but the keys were not written to the VM: ${k.error}. Press Save keys to retry.` };
       return { ok: true, missing: k.missing };
+    },
+
+    async setMountWorkspace(agentId: string, on: boolean): Promise<SandboxResult> {
+      if (!deps.getToken(agentId)) return { ok: false, error: 'Register this agent first.' };
+      let workspace = '';
+      if (on) {
+        const srv = deps.server();
+        if (!srv || !isLocalSandboxUrl(srv.url)) {
+          return { ok: false, error: 'Mount local workspace is only supported when Sandbox MCP runs locally (WSL on this PC).' };
+        }
+        const wsl = deps.workspacePath ? windowsPathToWsl(deps.workspacePath(agentId)) : null;
+        if (!wsl) return { ok: false, error: 'Could not map this agent workspace path to WSL.' };
+        workspace = wsl;
+      }
+      const r = await admin('sandbox_set_workspace', { agent: agentId, workspace });
+      if (!r.ok) return { ok: false, error: r.error };
+      return { ok: true };
     },
 
     async save(agentId: string, s: SandboxEditable): Promise<SandboxResult> {

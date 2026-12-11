@@ -80,6 +80,7 @@ const api = {
     ) => ipcRenderer.invoke('agents:update', id, patch),
     delete: (id: string) => ipcRenderer.invoke('agents:delete', id),
     reorder: (ids: string[]) => ipcRenderer.invoke('agents:reorder', ids) as Promise<Agent[]>,
+    markRead: (id: string) => ipcRenderer.invoke('agents:markRead', id) as Promise<{ ok: true }>,
     registerMcp: (id: string) =>
       ipcRenderer.invoke('agents:registerMcp', id) as Promise<{ ok: boolean; error?: string; note?: string }>,
     openWorkspace: (id: string) =>
@@ -158,6 +159,8 @@ const api = {
   },
   sandbox: {
     isActive: (agentId: string): Promise<boolean> => ipcRenderer.invoke('sandbox:isActive', agentId),
+    health: (recheck = false): Promise<{ reachable: boolean; error?: string; checkedAt: number }> =>
+      ipcRenderer.invoke('sandbox:health', recheck),
     state: (agentId: string): Promise<SandboxState> => ipcRenderer.invoke('sandbox:state', agentId),
     images: (): Promise<SandboxResult> => ipcRenderer.invoke('sandbox:images'),
     keys: (agentId: string): Promise<SandboxKeys> => ipcRenderer.invoke('sandbox:keys', agentId),
@@ -172,6 +175,8 @@ const api = {
       ipcRenderer.invoke('sandbox:resetImage', agentId, image),
     setEnabled: (agentId: string, on: boolean): Promise<SandboxResult> =>
       ipcRenderer.invoke('sandbox:setEnabled', agentId, on),
+    setMountWorkspace: (agentId: string, on: boolean): Promise<SandboxResult> =>
+      ipcRenderer.invoke('sandbox:setMountWorkspace', agentId, on),
   },
   secrets: {
     envList: (): Promise<Array<{ name: string; masked: string }>> => ipcRenderer.invoke('secrets:env-list'),
@@ -289,6 +294,7 @@ const api = {
       'workflow:list-changed',
       'ui:show-connector',
       'sandbox:changed',
+      'sandbox:health',
     ];
     if (!allowed.includes(channel)) return () => undefined;
     const wrapped = (_: Electron.IpcRendererEvent, ...args: unknown[]) => listener(...args);

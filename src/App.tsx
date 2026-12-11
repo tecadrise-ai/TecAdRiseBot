@@ -114,6 +114,19 @@ export default function App() {
     }
   }, []);
 
+  const markAgentRead = useCallback(async (agentId: string) => {
+    setAgents((prev) =>
+      prev.some((a) => a.id === agentId && a.hasUnread)
+        ? prev.map((a) => (a.id === agentId ? { ...a, hasUnread: false } : a))
+        : prev
+    );
+    try {
+      await window.tecapi.agents.markRead(agentId);
+    } catch (e) {
+      console.error('markAgentRead', e);
+    }
+  }, []);
+
   const applyMessages = useCallback((agentId: string, fn: (prev: ChatMessage[]) => ChatMessage[]) => {
     const prev = messagesCache.current.get(agentId) ?? [];
     const next = fn(prev);
@@ -142,7 +155,8 @@ export default function App() {
     setLiveTodos([]);
     setLiveTodoMessageId(null);
     void loadMessages(selectedId);
-  }, [selectedId, loadMessages]);
+    void markAgentRead(selectedId);
+  }, [selectedId, loadMessages, markAgentRead]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -171,7 +185,11 @@ export default function App() {
             return [...cleaned, p.message];
           });
         }
-        void refreshAgents();
+        if (p.message && p.message.role !== 'user' && p.agentId === selectedIdRef.current) {
+          void markAgentRead(p.agentId).finally(() => void refreshAgents());
+        } else {
+          void refreshAgents();
+        }
       }),
       window.tecapi.on('chat:stream-start', (payload) => {
         const p = payload as { agentId: string; messageId: string; meta?: string | null };
@@ -264,7 +282,11 @@ export default function App() {
           next.delete(p.agentId);
           return next;
         });
-        void refreshAgents();
+        if (p.agentId === selectedIdRef.current) {
+          void markAgentRead(p.agentId).finally(() => void refreshAgents());
+        } else {
+          void refreshAgents();
+        }
       }),
       window.tecapi.on('routines:fired', () => {
         void refreshAgents();
@@ -285,7 +307,7 @@ export default function App() {
       }),
     ];
     return () => offs.forEach((off) => off());
-  }, [refreshAgents, loadMessages, applyMessages]);
+  }, [refreshAgents, loadMessages, applyMessages, markAgentRead]);
 
   const selected = agents.find((a) => a.id === selectedId) ?? null;
 

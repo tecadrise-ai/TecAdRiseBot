@@ -147,6 +147,8 @@ type ConnectorRow = {
   hasUrl?: boolean;
   hasFingerprint?: boolean;
   hasAdminKey?: boolean;
+  reachable?: boolean;
+  healthError?: string;
 };
 
 function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
@@ -191,6 +193,16 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
 
   useEffect(() => {
     void refresh();
+    const off = window.tecapi.on('sandbox:health', (payload) => {
+      const h = payload as { reachable?: boolean; error?: string } | null;
+      if (!h || typeof h.reachable !== 'boolean') return;
+      setRows((cur) =>
+        cur.map((r) => (r.id === 'sandbox' ? { ...r, reachable: h.reachable, healthError: h.error } : r))
+      );
+    });
+    return () => {
+      off();
+    };
   }, []);
 
   useEffect(() => {
@@ -406,8 +418,16 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
           <div className="connector-row">
             <div>
               <div className="connector-name">{r.name}</div>
-              <div className={`connector-state ${r.connected ? 'on' : 'off'}`}>
-                {r.connected ? 'Connected' : 'Not connected'}
+              <div
+                className={`connector-state ${
+                  r.connected && r.reachable !== false ? 'on' : 'off'
+                }`}
+              >
+                {!r.connected
+                  ? 'Not connected'
+                  : r.reachable === false
+                    ? `Unreachable${r.healthError ? ` — ${r.healthError}` : ''}`
+                    : 'Connected'}
               </div>
             </div>
             <div className="connector-actions">

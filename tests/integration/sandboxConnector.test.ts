@@ -8,7 +8,7 @@ import https from 'node:https';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { testSandboxConnection } from '../../electron/sandboxMcp.ts';
+import { checkSandboxHealth, testSandboxConnection } from '../../electron/sandboxMcp.ts';
 
 // A throwaway self-signed cert like the one sandbox-mcp makes (CA:true, SAN 127.0.0.1), created per run.
 function openssl(): string {
@@ -88,7 +88,7 @@ describe('testSandboxConnection', () => {
   });
 
   it('refuses plain http to a remote host without connecting', async () => {
-    const r = await testSandboxConnection('http://10.255.255.1:8765/mcp', '');
+    const r = await testSandboxConnection('http://sandbox.example.com:8765/mcp', '');
     assert.equal(r.ok, false);
     assert.match(String(r.error), /https/i);
   });
@@ -102,5 +102,20 @@ describe('testSandboxConnection', () => {
   it('never sends an Authorization header in the test', () => {
     assert.ok(seen.length >= 2);
     assert.ok(seen.every((h) => h === ''));
+  });
+
+  it('checkSandboxHealth returns ok for a live pinned server and fails when unreachable', async () => {
+    const conn = await testSandboxConnection(httpsUrl, fp);
+    assert.equal(conn.ok, true, conn.error);
+    const up = await checkSandboxHealth({ url: httpsUrl, certPem: String(conn.certPem) });
+    assert.equal(up.ok, true, up.error);
+
+    const down = await checkSandboxHealth({ url: 'https://127.0.0.1:1/mcp', certPem: String(conn.certPem) });
+    assert.equal(down.ok, false);
+    assert.match(String(down.error), /reach|refused/i);
+
+    const unpinned = await checkSandboxHealth({ url: httpsUrl, certPem: '' });
+    assert.equal(unpinned.ok, false);
+    assert.match(String(unpinned.error), /pinned/i);
   });
 });

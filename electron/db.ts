@@ -33,6 +33,7 @@ export type AgentRow = {
   instructions: string | null;
   config: Record<string, unknown> | null;
   enabled: number;
+  hasUnread: boolean;
   createdAt: number;
   updatedAt: number;
 };
@@ -167,6 +168,12 @@ function migrateAgentsSchema(): void {
       mustDb().run(`UPDATE agents SET sort_order=? WHERE id=?`, [i, id]);
     });
   }
+  if (!cols.has('last_incoming_at')) {
+    mustDb().run(`ALTER TABLE agents ADD COLUMN last_incoming_at INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!cols.has('last_read_at')) {
+    mustDb().run(`ALTER TABLE agents ADD COLUMN last_read_at INTEGER NOT NULL DEFAULT 0`);
+  }
 }
 
 function purgeOrphanWorkflows(): void {
@@ -219,6 +226,8 @@ function parseConfig(raw: unknown): Record<string, unknown> | null {
 }
 
 function mapAgentRow(r: Record<string, unknown>): AgentRow {
+  const lastIncomingAt = Number(r.last_incoming_at ?? 0);
+  const lastReadAt = Number(r.last_read_at ?? 0);
   return {
     id: String(r.id),
     name: String(r.name),
@@ -229,6 +238,7 @@ function mapAgentRow(r: Record<string, unknown>): AgentRow {
     instructions: r.instructions != null ? String(r.instructions) : null,
     config: parseConfig(r.config_json),
     enabled: r.enabled == null ? 1 : Number(r.enabled),
+    hasUnread: lastIncomingAt > lastReadAt,
     createdAt: Number(r.created_at),
     updatedAt: Number(r.updated_at),
   };
@@ -286,6 +296,8 @@ export async function initDb(userDataPath?: string): Promise<void> {
       config_json TEXT,
       enabled INTEGER NOT NULL DEFAULT 1,
       sort_order INTEGER NOT NULL DEFAULT 0,
+      last_incoming_at INTEGER NOT NULL DEFAULT 0,
+      last_read_at INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
@@ -393,7 +405,7 @@ function nextSortOrder(): number {
 
 export function listAgents(): AgentRow[] {
   const stmt = mustDb().prepare(
-    `SELECT id, name, color, model, cursor_agent_id, last_snippet, instructions, config_json, enabled, created_at, updated_at
+    `SELECT id, name, color, model, cursor_agent_id, last_snippet, instructions, config_json, enabled, last_incoming_at, last_read_at, created_at, updated_at
      FROM agents ORDER BY sort_order ASC, created_at ASC`
   );
   const rows: AgentRow[] = [];
@@ -409,7 +421,7 @@ export function listAgents(): AgentRow[] {
 
 export function getAgent(id: string): AgentRow | null {
   const stmt = mustDb().prepare(
-    `SELECT id, name, color, model, cursor_agent_id, last_snippet, instructions, config_json, enabled, created_at, updated_at
+    `SELECT id, name, color, model, cursor_agent_id, last_snippet, instructions, config_json, enabled, last_incoming_at, last_read_at, created_at, updated_at
      FROM agents WHERE id=$id`
   );
   stmt.bind({ $id: id });
@@ -526,7 +538,15 @@ export function deleteAgent(id: string): void {
 export function clearAgentMessages(id: string): void {
   mustDb().run(`DELETE FROM messages WHERE agent_id=?`, [id]);
   mustDb().run(
-    `UPDATE agents SET last_snippet=NULL, cursor_agent_id=NULL, updated_at=? WHERE id=?`,
+    `UPDATE agents SET last_snippet=NULL, cursor_agent_id=NULL, last_incoming_at=0, updated_at=? WHERE id=?`,
+    [Date.now(), id]
+  );
+  persist();
+}
+
+export function markAgentRead(id: string): void {
+  mustDb().run(
+    `UPDATE agents SET last_read_at=MAX(last_incoming_at, ?) WHERE id=?`,
     [Date.now(), id]
   );
   persist();
@@ -593,7 +613,15 @@ export function addMessage(msg: Omit<MessageRow, 'createdAt'> & { createdAt?: nu
   );
   const snippet = previewSnippet(msg.content);
   if (snippet) {
-    mustDb().run(`UPDATE agents SET last_snippet=?, updated_at=? WHERE id=?`, [snippet, createdAt, msg.agentId]);
+    if (msg.role !== 'user') {
+      const incomingAt = Math.max(Date.now(), createdAt);
+      mustDb().run(
+        `UPDATE agents SET last_snippet=?, last_incoming_at=?, updated_at=? WHERE id=?`,
+        [snippet, incomingAt, createdAt, msg.agentId]
+      );
+    } else {
+      mustDb().run(`UPDATE agents SET last_snippet=?, updated_at=? WHERE id=?`, [snippet, createdAt, msg.agentId]);
+    }
   }
   persist();
   return { ...msg, createdAt };
@@ -604,11 +632,19 @@ export function updateMessageContent(id: string, content: string): void {
   const msg = getMessage(id);
   const snippet = msg ? previewSnippet(msg.content) : '';
   if (msg && snippet) {
-    mustDb().run(`UPDATE agents SET last_snippet=?, updated_at=? WHERE id=?`, [
-      snippet,
-      Date.now(),
-      msg.agentId,
-    ]);
+    const now = Date.now();
+    if (msg.role !== 'user') {
+      mustDb().run(
+        `UPDATE agents SET last_snippet=?, last_incoming_at=?, updated_at=? WHERE id=?`,
+        [snippet, now, now, msg.agentId]
+      );
+    } else {
+      mustDb().run(`UPDATE agents SET last_snippet=?, updated_at=? WHERE id=?`, [
+        snippet,
+        now,
+        msg.agentId,
+      ]);
+    }
   }
   persist();
 }

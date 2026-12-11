@@ -30,7 +30,7 @@ describe('checkSandboxUrl', () => {
     assert.equal(checkSandboxUrl('http://[::1]:8765/mcp').ok, true);
   });
   it('rejects plain http to a remote host', () => {
-    const r = checkSandboxUrl('http://10.0.0.5:8765/mcp');
+    const r = checkSandboxUrl('http://sandbox.example.com:8765/mcp');
     assert.equal(r.ok, false);
     assert.match(String(r.error), /https/i);
   });

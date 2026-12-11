@@ -97,7 +97,7 @@ export function pinnedAgent(certPem: string): https.Agent {
   return new https.Agent({ ca: certPem, rejectUnauthorized: true, keepAlive: true });
 }
 
-function ping(url: URL, certPem?: string): Promise<number> {
+function ping(url: URL, certPem?: string, timeoutMs = TIMEOUT_MS): Promise<number> {
   return new Promise((resolve, reject) => {
     const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' });
     const host = hostOf(url);
@@ -111,7 +111,7 @@ function ping(url: URL, certPem?: string): Promise<number> {
         accept: 'application/json, text/event-stream',
         'content-length': Buffer.byteLength(body),
       },
-      timeout: TIMEOUT_MS,
+      timeout: timeoutMs,
     };
     if (certPem) {
       opts.ca = certPem;
@@ -175,6 +175,25 @@ export async function testSandboxConnection(rawUrl: string, rawFingerprint: stri
     : `Connected over plain http on localhost (HTTP ${status}).`;
   log(step, 'DONE', message);
   return { ok: true, status, certPem, message };
+}
+
+/** Lightweight reachability check against an already-pinned sandbox-mcp server. */
+export async function checkSandboxHealth(
+  server: { url: string; certPem: string },
+  timeoutMs = 3000
+): Promise<{ ok: boolean; error?: string }> {
+  const checked = checkSandboxUrl(server.url);
+  if (!checked.ok) return { ok: false, error: checked.error };
+  const { url } = checked;
+  if (url.protocol === 'https:' && !server.certPem) {
+    return { ok: false, error: 'Server certificate is not pinned. Run Test connection in Settings → Connectors.' };
+  }
+  try {
+    await ping(url, url.protocol === 'https:' ? server.certPem : undefined, timeoutMs);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: reachError(e, url) };
+  }
 }
 
 export type SandboxToolResult =

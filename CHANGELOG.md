@@ -6,6 +6,14 @@ Internal deploy steps stay on this machine in the gitignored `release/` folder. 
 
 ## [Unreleased]
 
+## [0.1.12] — 2026-12-11
+
+### Added
+
+- Subtle unread message indicator in the sidebar (blue dot on the agent avatar, bold name, and dot on collapsed sections with unread chats), persisted across restarts
+- Live Sandbox MCP health checks at startup, every 15 seconds, and on Connectors refresh: the chat header `Sandbox` badge turns red when `sandbox-mcp` is unreachable, and Settings → Connectors reports `Unreachable` instead of `Connected`
+- Optional **Mount local workspace** toggle in Agent settings → Sandbox for local `sandbox-mcp` servers (mounts the agent's Windows workspace folder at `/workspace` inside the microVM when allowed by `sandbox-mcp.toml`)
+
 ## [0.1.11] — 2026-12-09
 
 ### Added
@@ -103,7 +111,8 @@ Keys stay in `secrets.bin`.
 - Settings → Updates checks tecadrise.ai for a newer installer
 - Publish only when the git tag matches the exe
 
-[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.11...HEAD
+[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.12...HEAD
+[0.1.12]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.12
 [0.1.11]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.11
 [0.1.10]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.10
 [0.1.9]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.9

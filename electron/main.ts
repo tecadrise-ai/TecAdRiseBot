@@ -39,7 +39,7 @@ import {
   setZohoMailMcp,
 } from './connectors';
 import { sandboxAgents } from './sandboxAgent';
-import { callSandboxTool } from './sandboxMcp';
+import { callSandboxTool, checkSandboxHealth } from './sandboxMcp';
 import { clearSandboxKeyPushed, configureSandboxProxy, isSandboxActive } from './sandboxProxy';
 import { connectZoho, zohoMailMcp } from './zohoMail';
 import { broadcastUi, listModels, runAgentTurn, cancelAgentRun, isAgentBusy, listBusyAgentIds, readSystemPrompt, writeSystemPrompt, readSystemMemory, writeSystemMemory, cleanupLegacyControlPlaneFiles, dropAgentHandle, registerAgentMcp, readGlobalMcpJson, registerGlobalMcp, readArchitecture } from './agentRunner';
@@ -88,6 +88,45 @@ const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist');
 let mainWindow: BrowserWindow | null = null;
 let quitting = false;
 let restartingWindow = false;
+let sandboxHealthTimer: ReturnType<typeof setInterval> | null = null;
+let sandboxHealth: { reachable: boolean; error?: string; checkedAt: number } = {
+  reachable: true,
+  checkedAt: 0,
+};
+let sandboxHealthInFlight: Promise<{ reachable: boolean; error?: string; checkedAt: number }> | null = null;
+
+function setSandboxHealth(reachable: boolean, error?: string): { reachable: boolean; error?: string; checkedAt: number } {
+  const changed = sandboxHealth.checkedAt === 0 || sandboxHealth.reachable !== reachable || sandboxHealth.error !== error;
+  sandboxHealth = { reachable, ...(error ? { error } : {}), checkedAt: Date.now() };
+  if (changed) {
+    console.log(`[TecAdRiseBot] sandbox-health ${reachable ? 'UP' : `DOWN: ${error || 'unreachable'}`}`);
+    broadcastUi('sandbox:health', sandboxHealth, mainWindow);
+  }
+  return sandboxHealth;
+}
+
+function refreshSandboxHealth(): Promise<{ reachable: boolean; error?: string; checkedAt: number }> {
+  const srv = sandboxServer();
+  if (!srv) {
+    return Promise.resolve(setSandboxHealth(false, 'Sandbox MCP is not connected.'));
+  }
+  if (sandboxHealthInFlight) return sandboxHealthInFlight;
+  sandboxHealthInFlight = checkSandboxHealth(srv)
+    .then((r) => setSandboxHealth(r.ok, r.error))
+    .catch((e) => setSandboxHealth(false, e instanceof Error ? e.message : String(e)))
+    .finally(() => {
+      sandboxHealthInFlight = null;
+    });
+  return sandboxHealthInFlight;
+}
+
+function startSandboxHealthMonitor(): void {
+  if (sandboxHealthTimer) clearInterval(sandboxHealthTimer);
+  if (sandboxServer()) void refreshSandboxHealth();
+  sandboxHealthTimer = setInterval(() => {
+    if (sandboxServer()) void refreshSandboxHealth();
+  }, 15_000);
+}
 
 function crashLog(kind: string, detail: unknown): void {
   const line = `[${new Date().toISOString()}] ${kind} ${
@@ -253,11 +292,24 @@ function registerIpc() {
   ipcMain.handle('agents:registerMcp', async (_e, id: string) => registerAgentMcp(id));
 
   ipcMain.handle('agents:reorder', (_e, ids: string[]) => db.reorderAgents(Array.isArray(ids) ? ids : []));
+  ipcMain.handle('agents:markRead', (_e, id: string) => {
+    db.markAgentRead(String(id));
+    return { ok: true as const };
+  });
 
   ipcMain.handle('sidebar:get', () => db.getSidebarLayoutRaw());
   ipcMain.handle('sidebar:save', (_e, json: string) => db.setSidebarLayoutRaw(String(json ?? '')));
 
-  ipcMain.handle('connectors:list', () => listConnectors());
+  ipcMain.handle('connectors:list', async () => {
+    const rows = listConnectors();
+    const sbx = rows.find((r) => r.id === 'sandbox');
+    if (sbx && sbx.connected) {
+      const h = await refreshSandboxHealth();
+      sbx.reachable = h.reachable;
+      sbx.healthError = h.error;
+    }
+    return rows;
+  });
   ipcMain.handle('connectors:connect', async (_e, id: string, opts?: Record<string, string>) => {
     if (String(id) === 'canva') return connectCanva();
     if (String(id) === 'zoho') return connectZoho(opts || {});
@@ -266,7 +318,11 @@ function registerIpc() {
     if (String(id) === 'context') return connectContext(opts || {});
     if (String(id) === 'github') return connectGithub(opts || {});
     if (String(id) === 'fal') return connectFal(opts || {});
-    if (String(id) === 'sandbox') return connectSandbox(opts || {});
+    if (String(id) === 'sandbox') {
+      const res = await connectSandbox(opts || {});
+      setSandboxHealth(res.ok, res.error);
+      return res;
+    }
     if (String(id) === 'elevenlabs') return connectElevenlabs();
     return { ok: false, error: 'Unknown connector' };
   });
@@ -278,7 +334,11 @@ function registerIpc() {
     if (String(id) === 'context') return disconnectContext();
     if (String(id) === 'github') return disconnectGithub();
     if (String(id) === 'fal') return disconnectFal();
-    if (String(id) === 'sandbox') return disconnectSandbox();
+    if (String(id) === 'sandbox') {
+      const res = disconnectSandbox();
+      setSandboxHealth(false, 'Disconnected');
+      return res;
+    }
     if (String(id) === 'elevenlabs') return disconnectElevenlabs();
     return { ok: false, error: 'Unknown connector' };
   });
@@ -302,6 +362,7 @@ function registerIpc() {
     secretValues: secrets.getEnvMap,
     getAllowed: sandboxAllowedKeys,
     setAllowed: setSandboxAllowedKeys,
+    workspacePath: (id) => db.agentWorkspaceDataPath(id),
     call: callSandboxTool,
   });
   const notifySandbox = (agentId: string) => {
@@ -317,8 +378,17 @@ function registerIpc() {
     getEnabled: sandboxEnabled,
     getAllowed: sandboxAllowedKeys,
     pushKeys: (id) => sandbox.pushKeys(id),
+    onHealth: (reachable, error) => {
+      setSandboxHealth(reachable, error);
+    },
   });
   ipcMain.handle('sandbox:isActive', (_e, agentId: string) => isSandboxActive(String(agentId)));
+  ipcMain.handle('sandbox:health', async (_e, recheck?: boolean) => {
+    if (recheck || (sandboxHealth.checkedAt === 0 && sandboxServer())) {
+      return refreshSandboxHealth();
+    }
+    return sandboxHealth;
+  });
   ipcMain.handle('sandbox:state', (_e, agentId: string) => sandbox.state(String(agentId)));
   ipcMain.handle('sandbox:images', () => sandbox.images());
   ipcMain.handle('sandbox:keys', (_e, agentId: string) => sandbox.keys(String(agentId)));
@@ -356,6 +426,11 @@ function registerIpc() {
     const r = await sandbox.setEnabled(id, Boolean(on));
     notifySandbox(id);
     return r;
+  });
+  ipcMain.handle('sandbox:setMountWorkspace', async (_e, agentId: string, on: boolean) => {
+    const id = String(agentId);
+    clearSandboxKeyPushed(id);
+    return sandbox.setMountWorkspace(id, Boolean(on));
   });
 
   ipcMain.handle('agents:delete', async (_e, id: string) => {
@@ -605,6 +680,7 @@ app.whenReady().then(async () => {
     console.error('[TecAdRiseBot] Control plane failed', e);
   }
   startScheduler(() => mainWindow);
+  startSandboxHealthMonitor();
 
   app.on('render-process-gone', (_e, _wc, details) => {
     crashLog('render-process-gone', details);
@@ -640,6 +716,10 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   quitting = true;
+  if (sandboxHealthTimer) {
+    clearInterval(sandboxHealthTimer);
+    sandboxHealthTimer = null;
+  }
   try {
     db.flushPersist();
   } catch {

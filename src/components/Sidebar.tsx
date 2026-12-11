@@ -343,6 +343,9 @@ export function Sidebar({
                 ) : (
                   <span className="section-head-name">{g.name}</span>
                 )}
+                {isCollapsed && g.agents.some((a) => Boolean(a.hasUnread) && selectedId !== a.id) ? (
+                  <span className="section-unread-dot" title="Unread messages" />
+                ) : null}
                 {isCollapsed ? (
                   <span className="section-head-leds">
                     {g.agents.map((a) => {
@@ -374,13 +377,14 @@ export function Sidebar({
               : g.agents.map((a) => {
               const running = runningIds.has(a.id);
               const scheduled = scheduledIds.has(a.id);
+              const unread = Boolean(a.hasUnread) && selectedId !== a.id;
               const led = running ? 'running' : scheduled ? 'scheduled' : 'idle';
               const ledTitle = running ? 'Running' : scheduled ? 'Scheduled (routine on)' : 'Idle';
               return (
                 <button
                   key={a.id}
                   type="button"
-                  className={`agent-row ${selectedId === a.id ? 'active' : ''}${dragging?.kind === 'agent' && dragging.id === a.id ? ' dragging' : ''}${over?.kind === 'agent' && over.id === a.id && dragging?.id !== a.id ? ' drag-over' : ''}`}
+                  className={`agent-row ${selectedId === a.id ? 'active' : ''}${unread ? ' unread' : ''}${dragging?.kind === 'agent' && dragging.id === a.id ? ' dragging' : ''}${over?.kind === 'agent' && over.id === a.id && dragging?.id !== a.id ? ' drag-over' : ''}`}
                   draggable={canDrag && editingAgent !== a.id}
                   onClick={() => {
                     if (skipClick.current) {
@@ -427,8 +431,11 @@ export function Sidebar({
                     setMenu({ kind: 'agent', id: a.id, x: e.clientX, y: e.clientY });
                   }}
                 >
-                  <div className="avatar" style={{ background: a.color }}>
-                    {initials(a.name)}
+                  <div className="avatar-wrap">
+                    <div className="avatar" style={{ background: a.color }}>
+                      {initials(a.name)}
+                    </div>
+                    {unread ? <span className="avatar-dot" title="Unread message" aria-label="Unread message" /> : null}
                   </div>
                   <div className="agent-meta">
                     {editingAgent === a.id ? (

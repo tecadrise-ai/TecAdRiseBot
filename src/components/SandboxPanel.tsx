@@ -23,10 +23,12 @@ export function SandboxPanel({ agentId }: { agentId: string }) {
   const [confirm, setConfirm] = useState<'' | 'unregister' | 'reset'>('');
   const [keys, setKeys] = useState<Keys | null>(null);
   const [picks, setPicks] = useState<string[]>([]);
+  const [mountWorkspace, setMountWorkspace] = useState(false);
 
   async function load() {
     const s = await window.tecapi.sandbox.state(agentId);
     setSt(s);
+    if (s.registered) setMountWorkspace(Boolean(s.mountWorkspace));
     const k = await window.tecapi.sandbox.keys(agentId);
     setKeys(k);
     setPicks(k.picked.map((p) => p.name));
@@ -198,6 +200,43 @@ export function SandboxPanel({ agentId }: { agentId: string }) {
             />
           </label>
         </div>
+
+        <div className="sbx-toggle-row">
+          <div className="sbx-toggle-copy">
+            <span className="sbx-toggle-label">Mount local workspace</span>
+            <span className="sbx-toggle-desc">
+              {st.canMountWorkspace
+                ? 'Mount this agent’s Windows workspace folder at /workspace inside the VM (requires allowed_workspace_roots in sandbox-mcp.toml).'
+                : 'Unavailable on remote servers — only supported when Sandbox MCP runs locally (WSL on this PC).'}
+            </span>
+          </div>
+          <label className="switch-toggle">
+            <input
+              type="checkbox"
+              aria-label="Mount local workspace"
+              checked={registered ? Boolean(st.mountWorkspace) : mountWorkspace}
+              disabled={
+                !st.canMountWorkspace ||
+                Boolean(busy) ||
+                (registered && !st.hasAdminKey)
+              }
+              onChange={(e) => {
+                const on = e.target.checked;
+                if (!registered) {
+                  setMountWorkspace(on);
+                  return;
+                }
+                void run(
+                  'mount',
+                  () => window.tecapi.sandbox.setMountWorkspace(agentId, on),
+                  on
+                    ? 'Local Windows workspace mounted at /workspace. Takes effect on next VM start.'
+                    : 'Switched back to the default sandbox-mcp workspace. Takes effect on next VM start.'
+                );
+              }}
+            />
+          </label>
+        </div>
       </section>
 
       {/* Allowed Keys */}
@@ -287,7 +326,10 @@ export function SandboxPanel({ agentId }: { agentId: string }) {
                     async () => {
                       const k = await window.tecapi.sandbox.saveKeys(agentId, picks);
                       if (!k.ok) return k;
-                      return window.tecapi.sandbox.register(agentId, form);
+                      return window.tecapi.sandbox.register(agentId, {
+                        ...form,
+                        mountWorkspace: Boolean(st.canMountWorkspace && mountWorkspace),
+                      });
                     },
                     picks.length ? 'Registered. The sandbox is on and the keys are in the VM.' : 'Registered. The sandbox is on.'
                   );

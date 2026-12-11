@@ -516,6 +516,7 @@ export function ChatView({
   const bottomRef = useRef<HTMLDivElement>(null);
   const [role, setRole] = useState<ChatRole>('runner');
   const [sandboxActive, setSandboxActive] = useState(false);
+  const [sandboxHealth, setSandboxHealth] = useState<{ reachable: boolean; error?: string }>({ reachable: true });
   const effectiveRole: ChatRole = role;
 
   useEffect(() => {
@@ -528,18 +529,45 @@ export function ChatView({
     void window.tecapi.sandbox
       .isActive(id)
       .then((on) => {
-        if (alive) setSandboxActive(Boolean(on));
+        if (!alive) return;
+        setSandboxActive(Boolean(on));
+        if (on) {
+          void window.tecapi.sandbox
+            .health()
+            .then((h) => {
+              if (alive && h) setSandboxHealth({ reachable: Boolean(h.reachable), error: h.error });
+            })
+            .catch(() => {});
+        }
       })
       .catch(() => {
         if (alive) setSandboxActive(false);
       });
-    const off = window.tecapi.on('sandbox:changed', (payload) => {
+    const offChanged = window.tecapi.on('sandbox:changed', (payload) => {
       const p = payload as { agentId?: string; active?: boolean } | null;
-      if (p && p.agentId === id) setSandboxActive(Boolean(p.active));
+      if (p && p.agentId === id) {
+        const on = Boolean(p.active);
+        setSandboxActive(on);
+        if (on) {
+          void window.tecapi.sandbox
+            .health(true)
+            .then((h) => {
+              if (alive && h) setSandboxHealth({ reachable: Boolean(h.reachable), error: h.error });
+            })
+            .catch(() => {});
+        }
+      }
+    });
+    const offHealth = window.tecapi.on('sandbox:health', (payload) => {
+      const h = payload as { reachable?: boolean; error?: string } | null;
+      if (alive && h && typeof h.reachable === 'boolean') {
+        setSandboxHealth({ reachable: h.reachable, error: h.error });
+      }
     });
     return () => {
       alive = false;
-      off();
+      offChanged();
+      offHealth();
     };
   }, [agent?.id]);
   /** Follow new output only while the user is at the bottom, so reading older messages is not interrupted. */
@@ -604,10 +632,17 @@ export function ChatView({
           {sandboxActive ? (
             <button
               type="button"
-              className="sandbox-header-badge"
-              onClick={() => onOpenAgentSettings('sandbox')}
-              title="Sandbox isolation is ON — commands and files run in this agent's microVM"
-              aria-label="Sandbox mode active"
+              className={`sandbox-header-badge${sandboxHealth.reachable ? '' : ' down'}`}
+              onClick={() => {
+                if (!sandboxHealth.reachable) void window.tecapi.sandbox.health(true);
+                onOpenAgentSettings('sandbox');
+              }}
+              title={
+                sandboxHealth.reachable
+                  ? "Sandbox isolation is ON — commands and files run in this agent's microVM"
+                  : `Sandbox MCP is unreachable${sandboxHealth.error ? `: ${sandboxHealth.error}` : ' — start sandbox-mcp or check Settings → Connectors'}`
+              }
+              aria-label={sandboxHealth.reachable ? 'Sandbox mode active' : 'Sandbox MCP unreachable'}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
@@ -616,13 +651,20 @@ export function ChatView({
                   strokeWidth="2"
                   strokeLinejoin="round"
                 />
-                <path
-                  d="M9 12.2l2 2 4-4.2"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
+                {sandboxHealth.reachable ? (
+                  <path
+                    d="M9 12.2l2 2 4-4.2"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                ) : (
+                  <>
+                    <path d="M12 8.5v4.2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                    <circle cx="12" cy="15.7" r="1" fill="currentColor" />
+                  </>
+                )}
               </svg>
               <span>Sandbox</span>
             </button>

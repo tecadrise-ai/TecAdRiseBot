@@ -16,6 +16,7 @@ export type ProxyPlane = {
   getEnabled: (agentId: string) => boolean;
   getAllowed: (agentId: string) => string[];
   pushKeys: (agentId: string) => Promise<{ ok: boolean; error?: string }>;
+  onHealth?: (reachable: boolean, error?: string) => void;
 };
 
 let plane: ProxyPlane = {
@@ -146,14 +147,19 @@ async function handleOne(agentId: string, msg: JsonRpcMessage): Promise<JsonRpcR
     ...(msg.params !== undefined ? { params: msg.params } : {}),
   });
 
-  if (isNotification) return null;
   if (!forwarded.ok) {
+    if (forwarded.error.startsWith('Could not reach ') || forwarded.error.startsWith('sandbox-mcp ')) {
+      plane.onHealth?.(false, forwarded.error);
+    }
+    if (isNotification) return null;
     return {
       jsonrpc: '2.0',
       id,
       error: { code: -32000, message: forwarded.error },
     };
   }
+  plane.onHealth?.(true);
+  if (isNotification) return null;
   const reply = forwarded.reply || {};
   if (reply.error) {
     return { jsonrpc: '2.0', id, error: reply.error };

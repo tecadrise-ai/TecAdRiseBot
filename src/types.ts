@@ -9,6 +9,7 @@ export type Agent = {
   lastSnippet: string | null;
   instructions: string | null;
   config: Record<string, unknown> | null;
+  hasUnread?: boolean;
   createdAt: number;
   updatedAt: number;
 };

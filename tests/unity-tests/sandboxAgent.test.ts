@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { sandboxAgents, type SandboxDeps } from '../../electron/sandboxAgent.ts';
+import { isLocalSandboxUrl, sandboxAgents, windowsPathToWsl, type SandboxDeps } from '../../electron/sandboxAgent.ts';
 
 type Call = { token: string; tool: string; args: Record<string, unknown> };
 
@@ -281,5 +281,63 @@ describe('sandbox allowed keys', () => {
     const r = await api.pushKeys('a1');
     assert.equal(r.ok, true);
     assert.deepEqual(calls[1].args, { path: '/workspace/.sbx/keys.env', content: '' });
+  });
+});
+
+describe('sandbox mount local workspace', () => {
+  it('maps Windows drive paths to WSL /mnt/<drive>/... and rejects non-drive paths', () => {
+    assert.equal(
+      windowsPathToWsl('C:\\Users\\Chris\\AppData\\Roaming\\TecAdRiseBot\\workspaces\\a1'),
+      '/mnt/c/Users/Chris/AppData/Roaming/TecAdRiseBot/workspaces/a1'
+    );
+    assert.equal(windowsPathToWsl('\\\\server\\share\\a1'), null);
+    assert.equal(windowsPathToWsl('/var/lib/foo'), null);
+  });
+
+  it('detects loopback vs remote sandbox-mcp URLs', () => {
+    assert.equal(isLocalSandboxUrl('https://127.0.0.1:8765/mcp'), true);
+    assert.equal(isLocalSandboxUrl('http://localhost:8765/mcp'), true);
+    assert.equal(isLocalSandboxUrl('https://sandbox.example.com:8765/mcp'), false);
+  });
+
+  it('disables canMountWorkspace on remote servers and blocks setMountWorkspace(true)', async () => {
+    const { api, tokens } = setup({
+      server: () => ({ url: 'https://sandbox.example.com:8765/mcp', certPem: 'PEM' }),
+      workspacePath: () => 'C:\\Users\\Chris\\AppData\\Roaming\\TecAdRiseBot\\workspaces\\a1',
+    });
+    tokens.a1 = 'T1';
+    const st = await api.state('a1');
+    assert.equal(st.canMountWorkspace, false);
+    const r = await api.setMountWorkspace('a1', true);
+    assert.equal(r.ok, false);
+    assert.match(String(r.error), /WSL/i);
+  });
+
+  it('passes WSL workspace path on local loopback servers for register and setMountWorkspace', async () => {
+    const { api, tokens, calls } = setup(
+      {
+        server: () => ({ url: 'https://127.0.0.1:8765/mcp', certPem: 'PEM' }),
+        workspacePath: (id) => `C:\\Users\\Chris\\AppData\\Roaming\\TecAdRiseBot\\workspaces\\${id}`,
+      },
+      {
+        sandbox_register: { ok: true, data: { ok: true, token: 'NEW' } },
+        sandbox_set_workspace: { ok: true, data: { ok: true, custom_workspace: true } },
+      }
+    );
+    const r1 = await api.register('a1', {
+      image: 'alpine',
+      vcpu: 2,
+      ram_mb: 1024,
+      network: false,
+      idle_minutes: 15,
+      mountWorkspace: true,
+    });
+    assert.equal(r1.ok, true);
+    assert.equal(calls[0].args.workspace, '/mnt/c/Users/Chris/AppData/Roaming/TecAdRiseBot/workspaces/a1');
+
+    tokens.a1 = 'NEW';
+    const r2 = await api.setMountWorkspace('a1', false);
+    assert.equal(r2.ok, true);
+    assert.deepEqual(calls[1].args, { agent: 'a1', workspace: '' });
   });
 });

@@ -6,6 +6,28 @@ Internal deploy steps stay on this machine in the gitignored `release/` folder. 
 
 ## [Unreleased]
 
+## [0.1.13] — 2026-12-12
+
+### Added
+
+- **Unified Control Plane MCP (`POST /mcp` and `POST /api/tools/:name`)** with role-scoped Bearer tokens (`external`, `owner`, `runner`, `run`), replacing legacy unauthenticated `/api/*` and split `/mcp/{host,owner,run}` routes
+- **External Control Plane MCP** card in **Settings → MCP** with live endpoint URL, rotatable Bearer token (`secrets.bin`), and copyable `mcp.json` snippet for Cursor / Claude / external scripts
+- **`agent:role` addressing** (`"name"`, `"name:runner"`, `"name:owner"`, or UUID) for inter-bot messaging and external MCP `agent_send`
+- **3-level memory architecture**: L1 short-term working memory (recent chat + `memory.md`), L2 per-agent local LLM wiki (`<workspace>/memory/` via `memory_*` with `scope: "local"`), and L3 app-wide shared LLM wiki (`scope: "shared"`)
+- **Embedded per-agent Browser (`WebContentsView`)** toggled from the chat header globe icon: supports `http://`, `https://`, and local `file://` dashboards/HTML files, persists each agent's URL and open/closed view state across agent switches and restarts
+- **Read-only local workspace mount** toggle under **Agent settings → Sandbox → Mount local workspace** (requires `sandbox-mcp` v0.1.2+)
+- Control Plane MCP and Sandbox MCP tool/scope reference tables in **Settings → Architecture**
+
+### Changed
+
+- Inter-bot communication arrows now point left (`←`) for outgoing messages and right (`→`) for incoming replies, with an automatic startup migration for existing chat history
+- Per-agent **Runner / Owner** chat toggle is now sticky across agent switches and restarts
+- BYOK agents in Runner mode now display `Runner · BYOK · <model>` in the chat header subtitle
+
+### Fixed
+
+- Sidebar last-message previews now show the agent's visible answer instead of raw `<!--tec-think-->` tags (including an automatic startup migration for existing agent snippets)
+
 ## [0.1.12] — 2026-12-11
 
 ### Added
@@ -111,7 +133,8 @@ Keys stay in `secrets.bin`.
 - Settings → Updates checks tecadrise.ai for a newer installer
 - Publish only when the git tag matches the exe
 
-[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.12...HEAD
+[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.13...HEAD
+[0.1.13]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.13
 [0.1.12]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.12
 [0.1.11]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.11
 [0.1.10]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.10

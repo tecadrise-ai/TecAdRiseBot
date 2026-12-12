@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { app } from 'electron';
 import { AGENT_BADGE_COLORS } from '../src/lib/agentColors';
+import { THINK_CLOSE, THINK_OPEN, unpackAssistantBody } from '../src/lib/assistantBody';
 import { DEFAULT_AGENT_SOUL } from '../src/lib/soul';
 import { parseMessageUsage } from '../src/lib/usage';
 import {
@@ -247,6 +248,26 @@ function migrateInterbotArrows(): void {
   }
 }
 
+/**
+ * Recompute agents.last_snippet for any agent whose stored snippet still has
+ * raw <!--tec-think--> markers from earlier versions.
+ */
+function migrateThinkingSnippets(): void {
+  const stmt = mustDb().prepare(
+    `SELECT id FROM agents WHERE last_snippet LIKE '%tec-think%'`
+  );
+  const ids: string[] = [];
+  while (stmt.step()) {
+    const r = stmt.getAsObject() as Record<string, unknown>;
+    ids.push(String(r.id));
+  }
+  stmt.free();
+  for (const id of ids) {
+    const snippet = lastContentSnippet(id);
+    mustDb().run(`UPDATE agents SET last_snippet=? WHERE id=?`, [snippet, id]);
+  }
+}
+
 /** Generic helpers for feature modules that own their tables (electron/workflows). */
 export function dbAll(sql: string, params: Record<string, unknown> = {}): Record<string, unknown>[] {
   const stmt = mustDb().prepare(sql);
@@ -406,6 +427,7 @@ export async function initDb(userDataPath?: string): Promise<void> {
   migrateAgentsSchema();
   migrateRoutinesSchema();
   migrateInterbotArrows();
+  migrateThinkingSnippets();
   purgeOrphanWorkflows();
   persist();
   ensureMemoryDir(base);
@@ -420,7 +442,12 @@ function mustDb(): Database {
 }
 
 function previewSnippet(text: string): string {
-  return String(text || '')
+  const raw = String(text || '');
+  const parts = unpackAssistantBody(raw);
+  const body = (parts.answer || parts.thinking || raw)
+    .replaceAll(THINK_OPEN, '')
+    .replaceAll(THINK_CLOSE, '');
+  return body
     .replace(/!\[[^\]]*]\((?:data|tecimg):[^)]+\)/g, '[image]')
     .replace(/\s+/g, ' ')
     .trim()
@@ -526,7 +553,12 @@ export function updateAgent(
   const color = patch.color ?? existing.color;
   const model = patch.model ?? existing.model;
   const cursorAgentId = patch.cursorAgentId !== undefined ? patch.cursorAgentId : existing.cursorAgentId;
-  const lastSnippet = patch.lastSnippet !== undefined ? patch.lastSnippet : existing.lastSnippet;
+  const lastSnippet =
+    patch.lastSnippet !== undefined
+      ? patch.lastSnippet === null
+        ? null
+        : previewSnippet(patch.lastSnippet)
+      : existing.lastSnippet;
   const instructions = patch.instructions !== undefined ? patch.instructions : existing.instructions;
   const config = patch.config !== undefined ? patch.config : existing.config;
   const enabled = patch.enabled !== undefined ? patch.enabled : existing.enabled;

@@ -2,14 +2,14 @@
 
 <p align="center">
   <b>A free, open-source, local multi-agent desktop for Windows.</b><br>
-  Step workflows with a Runner and an Owner reviewer, isolated Linux microVM sandboxes, scheduled routines, shared LLM-wiki memory, MCP and skills.<br>
+  Step workflows with Runner and Owner review, isolated Linux microVM sandboxes, embedded per-agent Browser, 3-level LLM-wiki memory, unified Bearer-authenticated Control Plane MCP, routines and skills.<br>
   Runs on the <a href="https://cursor.com/docs/sdk/typescript">Cursor TypeScript SDK</a> or on your own OpenAI-compatible key (BYOK).
 </p>
 
 <p align="center">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6">
-  <img alt="Version 0.1.12" src="https://img.shields.io/badge/version-0.1.12-blue">
+  <img alt="Version 0.1.13" src="https://img.shields.io/badge/version-0.1.13-blue">
   <img alt="Electron + React + TypeScript" src="https://img.shields.io/badge/stack-Electron%20%7C%20React%20%7C%20TypeScript-informational">
 </p>
 
@@ -54,29 +54,31 @@ Everything runs locally: chats in a local database, keys in an encrypted store, 
 **Agents and models**
 - Cursor SDK agents (`Agent.create` / `Agent.resume`, streaming) or per-agent **BYOK** with presets for Hugging Face, OpenRouter, OpenAI, Claude and NVIDIA NIM
 - Model catalog from Cursor with usual/fast choice and effort level
-- Per-agent Soul (sticky instructions), badge color and chat context length (last N lines)
-- Self-aware, self-healing agents: each sees a live snapshot of its own config, peers and routines and may PATCH itself
-- Inter-agent messages, stored on both sides
+- Per-agent Soul (sticky instructions), badge color, chat context length (last N lines), and sticky **Runner / Owner** chat toggle
+- Role-aware inter-agent messaging (`"name"`, `"name:runner"`, `"name:owner"`), stored on both sides with clear `←` outgoing / `→` incoming direction arrows
+- **Embedded per-agent Browser** (Electron `WebContentsView`): toggle between Chat and Browser from the header globe button to inspect live dashboards (`file://` HTML), web apps, or noVNC desktop views; URL and open/closed state persist per agent
 
 **Workflows and tasks**
 - Step workflows: Runner runs, app hard checks, Owner reviews and fixes, with max tries and skippable steps
 - Workflow editor (table or JSON) and a recent-runs view with per-step results
 - Task-based execution with Force updateTodos for checklist-style work
 
-**Memory and context**
-- Long-term wiki-style LLM memory (Obsidian-like `index.md`, `notes/`, `log.md`) shared by all agents
-- One customizable `SYSTEM.md` for every agent; `ARCHITECTURE.md` sent every turn
+**3-level memory and context**
+- **L1 Short-term working memory:** recent chat turns plus the agent's workspace `memory.md`
+- **L2 Local per-agent LLM wiki:** private Obsidian-like wiki (`<workspace>/memory/`) via `memory_*` tools (`scope: "local"`)
+- **L3 Shared app-wide LLM wiki:** cross-agent knowledge base (`index.md`, `notes/`, `log.md`) via `memory_*` tools (`scope: "shared"`)
+- One customizable `SYSTEM.md` for every agent; `ARCHITECTURE.md` available in-app and to agents
 - Shared skills folder (`SKILL.md` per skill, catalog injected every turn)
 
 **Tools and integrations**
+- **Unified Control Plane MCP (`tecadrise`)** on `127.0.0.1:8787` (`POST /mcp` and `POST /api/tools/:name`) with role-scoped Bearer tokens (`external`, `owner`, `runner`, `run`) — copyable `mcp.json` in **Settings → MCP**
 - Common MCP servers for all agents plus per-agent MCP JSON; ships with Playwright (local `npx`) and AgentMail (hosted HTTP)
 - HTTP connectors (GitHub, Zoho, AgentMail, Sandbox MCP and more)
-- Per-agent **Sandbox microVM** isolation (Cloud Hypervisor via [sandbox-mcp](https://github.com/tecadrise-ai/sandbox-mcp)): disables local Windows shell/file tools when enabled, scopes secrets to `/workspace/.sbx/keys.env`, and keeps connectors working
+- Per-agent **Sandbox microVM** isolation (Cloud Hypervisor via [sandbox-mcp](https://github.com/tecadrise-ai/sandbox-mcp)): disables local Windows shell/file tools when enabled, optional **Mount local workspace** with **Read only** mode, scopes secrets to `/workspace/.sbx/keys.env`, and keeps connectors working
 - Attachments: images to the model, other files to `uploads/`
 
 **Scheduling and control**
 - Routines: interval, loop, daily, weekly, once or cron, with pause, resume and run-now
-- Local HTTP control plane on `127.0.0.1:8787` for external agents and scripts
 - Windows toast notifications when an agent or step needs your action
 
 **Observability**
@@ -88,20 +90,20 @@ Everything runs locally: chats in a local database, keys in an encrypted store, 
 
 ```mermaid
 flowchart LR
-    UI["React UI<br/>chat, settings, workflow editor"] -- "preload (window.tecapi)" --> Main["Electron main process"]
-    API["Local HTTP API<br/>127.0.0.1:8787"] --> Main
-    Main --> Runner["Agent runner"]
+    UI["React UI<br/>chat, embedded browser, workflow editor"] -- "preload (window.tecapi)" --> Main["Electron main process"]
+    API["Control Plane MCP<br/>127.0.0.1:8787 (Bearer auth)"] --> Main
+    Main --> Runner["Agent runner<br/>Runner & Owner roles"]
     Main --> Sched["Scheduler<br/>routines, cron"]
     Main --> WF["Workflow engine<br/>Runner, checks, Owner"]
     Runner --> SDK["Cursor SDK"]
     Runner --> BYOK["BYOK<br/>OpenAI-compatible APIs"]
-    Runner --> MCP["MCP servers<br/>and connectors"]
+    Runner --> MCP["Unified tecadrise MCP<br/>+ Sandbox & Connectors"]
     Main --> DB[("sql.js database<br/>chats, agents, runs")]
     Main --> Sec[("secrets.bin<br/>safeStorage")]
-    Main --> Mem[("Memory wiki<br/>and skills")]
+    Main --> Mem[("3-Level Memory<br/>L1 · L2 Local · L3 Shared")]
 ```
 
-Every agent turn gets the same context: `SYSTEM.md`, `MEMORY.md`, `ARCHITECTURE.md`, its Soul, its MCP tools and the recent chat. The in-app version of this diagram is zoomable (Ctrl + wheel).
+Every agent turn gets the same context: `SYSTEM.md`, `MEMORY.md`, identity/paths, skills index, its Soul, its scoped MCP tools and recent chat. The in-app version of this diagram is zoomable (Ctrl + wheel) and includes full Control Plane MCP and Sandbox MCP tool tables.
 
 ![Architecture diagram in Settings](docs/screenshots/architecture-diagram.png)
 
@@ -133,7 +135,7 @@ flowchart LR
 ```
 
 - **Hard OS isolation:** When Sandbox mode is **ON** for an agent, local Windows shell and filesystem tools are disabled (Cursor SDK `disallowedTools` + `tecadrise-host` omits `shell`, `list_dir`, `read_file`, `write_file`). All command execution and file work goes through `tecadrise-sandbox` inside the microVM.
-- **Per-agent resources & persistence:** Pick the guest image, vCPU, RAM, idle auto-stop, and toggle **Internet access** on or off in **Agent settings → Sandbox**. Files in `/workspace` persist between runs; resetting the image gives a fresh root disk while keeping `/workspace`.
+- **Per-agent resources, workspace mount & persistence:** Pick the guest image, vCPU, RAM, idle auto-stop, toggle **Internet access**, and optionally **Mount local workspace** (with a **Read only** toggle to prevent the VM from modifying host files) in **Agent settings → Sandbox**. Files in `/workspace` persist between runs; resetting the image gives a fresh root disk while keeping `/workspace`.
 - **Scoped secrets:** `secrets.bin` is never exposed to the VM. Only the specific keys you pick under **Allowed keys** are written to `/workspace/.sbx/keys.env` (`source /workspace/.sbx/keys.env`). Agent tokens and the pinned self-signed TLS certificate stay in the Electron main process (`secrets.bin`).
 - **Connectors still work:** Connected apps (GitHub, Zoho Mail, AgentMail, Canva, ElevenLabs, Fal.ai, etc.), routines, workflows, and inter-bot messaging stay available while the agent is sandboxed. A green **Sandbox** badge appears in the chat header whenever isolation is active.
 - **Setup:** Configure the server address, SHA-256 TLS fingerprint, and admin key once in **Settings → Connectors → Sandbox MCP**, then register individual agents in **Agent settings → Sandbox**. Deleting an agent automatically unregisters its VM and token.
@@ -188,27 +190,27 @@ Playwright needs Node and `npx` on PATH. AgentMail may open a browser login on f
 
 ## Local HTTP API
 
-Base URL `http://127.0.0.1:8787` (override with `TECADRISE_API_PORT`). Catalog at `GET /api`, full reference in [docs/control-plane.md](docs/control-plane.md).
+All built-in capabilities are served through one Streamable HTTP Control Plane MCP server at `http://127.0.0.1:8787` (override with `TECADRISE_API_PORT`):
+
+- `POST /mcp` — Streamable HTTP MCP endpoint (`tools/list`, `tools/call`)
+- `POST /api/tools/:name` — JSON tool shortcut with the same Bearer auth and tool handlers
+- `GET /api/health` — unauthenticated health probe
+
+Every tool call requires a role-scoped Bearer token (`external`, `owner`, `runner`, or `run`). Copy your `external` token or ready-made `mcp.json` from **Settings → MCP → External Control Plane MCP**. Full reference in [docs/control-plane.md](docs/control-plane.md).
 
 ```powershell
 # list agents
-curl http://127.0.0.1:8787/api/agents
-
-# read an agent's chat
-curl "http://127.0.0.1:8787/api/agents/<AGENT_ID>/messages?limit=100"
-
-# send a message to an agent
-curl -X POST http://127.0.0.1:8787/api/agents/<AGENT_ID>/messages `
+curl -X POST http://127.0.0.1:8787/api/tools/agent_list `
+  -H "Authorization: Bearer <YOUR_EXTERNAL_TOKEN>" `
   -H "Content-Type: application/json" `
-  -d "{\"text\":\"Status update\"}"
+  -d "{}"
 
-# change an agent's instructions
-curl -X PATCH http://127.0.0.1:8787/api/agents/<AGENT_ID> `
+# send a message to an agent (supports "name", "name:runner", "name:owner", or UUID)
+curl -X POST http://127.0.0.1:8787/api/tools/agent_send `
+  -H "Authorization: Bearer <YOUR_EXTERNAL_TOKEN>" `
   -H "Content-Type: application/json" `
-  -d "{\"instructions\":\"You are a concise ops agent.\"}"
+  -d "{\"target\":\"MarketNews:owner\",\"text\":\"Status update\"}"
 ```
-
-An agent's live config snapshot is at `GET /api/agents/<id>/snapshot`.
 
 ## Project structure
 
@@ -273,20 +275,21 @@ Public downloads are on the [product page](https://tecadrise.ai/products/tecadri
 
 | | |
 |---|---|
+| **Embedded Browser (live local dashboard)**<br>![Embedded Browser showing live local HTML dashboard](docs/screenshots/browser-dashboard.png) | **Embedded Browser (noVNC desktop VM)**<br>![Embedded Browser showing Windows VM via noVNC](docs/screenshots/browser-novnc-vm.png) |
+| **Inter-bot communication**<br>![Inter-bot messaging in chat](docs/screenshots/chat-interbot.png) | **Scheduled routine & task list**<br>![Scheduled routine in chat](docs/screenshots/chat-scheduled-routine.png) |
+| **Sandbox microVM settings**<br>![Agent Sandbox microVM settings](docs/screenshots/agent-settings-sandbox.png) | **Control Plane MCP tool matrix**<br>![Control Plane MCP scopes and tools](docs/screenshots/settings-control-plane-mcp.png) |
 | **Workflow editor**<br>![Workflow table editor](docs/screenshots/workflow-table-editor.png) | **Recent runs**<br>![Workflow recent runs](docs/screenshots/workflow-recent-runs.png) |
-| **Shared memory in chat**<br>![Chat with shared memory](docs/screenshots/chat-shared-memory.png) | **Scheduled routine**<br>![Scheduled routine in chat](docs/screenshots/chat-scheduled-routine.png) |
+| **Shared memory in chat**<br>![Chat with shared memory](docs/screenshots/chat-shared-memory.png) | **Usage & billing**<br>![Usage and billing](docs/screenshots/settings-usage.png) |
 | **Per-agent settings**<br>![Agent general settings](docs/screenshots/agent-settings-general.png) | **Routines**<br>![Routine editor](docs/screenshots/agent-settings-routines.png) |
-| **Common MCP**<br>![Common MCP settings](docs/screenshots/settings-common-mcp.png) | **System prompt**<br>![System prompt settings](docs/screenshots/settings-system-prompt.png) |
-| **Usage**<br>![Usage and billing](docs/screenshots/settings-usage.png) | |
 
 The usage table is counted locally from saved replies; your provider still bills the key, so it is not an invoice.
 
 ## Security
 
 - Electron `contextIsolation: true`, `nodeIntegration: false`, preload bridge only (`window.tecapi`)
-- API keys and sandbox tokens stored with Electron `safeStorage` in `secrets.bin`, never in the database
-- Optional per-agent Cloud Hypervisor microVM isolation via [sandbox-mcp](https://github.com/tecadrise-ai/sandbox-mcp): pinned TLS fingerprint, Windows shell/file tools disabled while active, and scoped secrets via `/workspace/.sbx/keys.env`
-- The control plane binds `127.0.0.1` only and has no authentication, so never expose port `8787` outside your PC
+- API keys, sandbox tokens, and the external Control Plane MCP Bearer token are stored with Electron `safeStorage` in `secrets.bin`, never in the database
+- Optional per-agent Cloud Hypervisor microVM isolation via [sandbox-mcp](https://github.com/tecadrise-ai/sandbox-mcp): pinned TLS fingerprint, Windows shell/file tools disabled while active, optional read-only workspace mount, and scoped secrets via `/workspace/.sbx/keys.env`
+- The Control Plane MCP binds `127.0.0.1` only and enforces role-scoped Bearer tokens (`external`, `owner`, `runner`, `run`) plus Host/Origin checks — runners cannot modify their own Soul, Routines, or Workflows or self-approve steps
 
 ## License
 

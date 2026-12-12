@@ -455,7 +455,12 @@ export function Sidebar({
                     ) : (
                       <div className="agent-name">{a.name}</div>
                     )}
-                    <div className="agent-snippet">{a.lastSnippet || 'No messages yet'}</div>
+                    <div className="agent-snippet">
+                      {(a.lastSnippet || '')
+                        .replace(/<!--tec-think-->[\s\S]*?<!--tec-think-end-->/g, '')
+                        .replace(/<!--tec-think(?:-end)?-->/g, '')
+                        .trim() || 'No messages yet'}
+                    </div>
                   </div>
                   <span className={`agent-led ${led}`} title={ledTitle} />
                 </button>

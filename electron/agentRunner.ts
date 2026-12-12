@@ -1159,7 +1159,9 @@ async function runAgentTurnInner(opts: {
         }
         db.updateMessageContent(assistantMessageId, assembled);
         db.patchMessageMeta(assistantMessageId, { ...(usage ? { usage } : {}) });
-        db.updateAgent(opts.agentId, { lastSnippet: assembled.slice(0, 120) });
+        db.updateAgent(opts.agentId, {
+          lastSnippet: (unpackAssistantBody(assembled).answer || assembled).slice(0, 120),
+        });
       }
     } else {
     const apiKey = getApiKey();
@@ -1570,7 +1572,9 @@ async function runAgentTurnInner(opts: {
         const cur = db.getMessage(assistantMessageId);
         const text = String(cur?.content || assembled || '').trim() || 'Stopped.';
         db.updateMessageContent(assistantMessageId, text);
-        db.updateAgent(opts.agentId, { lastSnippet: text.slice(0, 120) });
+        db.updateAgent(opts.agentId, {
+          lastSnippet: (unpackAssistantBody(text).answer || text).slice(0, 120),
+        });
       } else if (!alreadyPublished) {
         if (!assembled) assembled = '(No response text from agent.)';
         else {

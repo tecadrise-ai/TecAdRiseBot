@@ -199,6 +199,54 @@ function migrateRoutinesSchema(): void {
   }
 }
 
+/**
+ * Fix legacy interbot message prefixes where outgoing used "→ " and incoming used "← ".
+ * Outgoing messages should point left ("← ", leaving the chat) and incoming replies right ("→ ").
+ * Idempotent: only touches rows whose content prefix disagrees with meta.direction.
+ */
+function migrateInterbotArrows(): void {
+  const stmt = mustDb().prepare(
+    `SELECT id, agent_id, content, meta FROM messages WHERE role='interbot' AND meta IS NOT NULL`
+  );
+  const updates: Array<{ id: string; agentId: string; content: string }> = [];
+  while (stmt.step()) {
+    const r = stmt.getAsObject() as Record<string, unknown>;
+    const content = String(r.content ?? '');
+    let dir: unknown;
+    try {
+      dir = (JSON.parse(String(r.meta)) as { direction?: unknown })?.direction;
+    } catch {
+      continue;
+    }
+    if (dir === 'out' && content.startsWith('→ ')) {
+      updates.push({ id: String(r.id), agentId: String(r.agent_id), content: `← ${content.slice(2)}` });
+    } else if (dir === 'in' && content.startsWith('← ')) {
+      updates.push({ id: String(r.id), agentId: String(r.agent_id), content: `→ ${content.slice(2)}` });
+    }
+  }
+  stmt.free();
+  if (!updates.length) return;
+  const touchedAgents = new Set<string>();
+  for (const u of updates) {
+    mustDb().run(`UPDATE messages SET content=? WHERE id=?`, [u.content, u.id]);
+    touchedAgents.add(u.agentId);
+  }
+  for (const agentId of touchedAgents) {
+    const last = mustDb().prepare(
+      `SELECT content FROM messages WHERE agent_id=? ORDER BY created_at DESC LIMIT 1`
+    );
+    last.bind([agentId]);
+    if (last.step()) {
+      const row = last.getAsObject() as Record<string, unknown>;
+      mustDb().run(`UPDATE agents SET last_snippet=? WHERE id=?`, [
+        previewSnippet(String(row.content ?? '')),
+        agentId,
+      ]);
+    }
+    last.free();
+  }
+}
+
 /** Generic helpers for feature modules that own their tables (electron/workflows). */
 export function dbAll(sql: string, params: Record<string, unknown> = {}): Record<string, unknown>[] {
   const stmt = mustDb().prepare(sql);
@@ -357,6 +405,7 @@ export async function initDb(userDataPath?: string): Promise<void> {
   `);
   migrateAgentsSchema();
   migrateRoutinesSchema();
+  migrateInterbotArrows();
   purgeOrphanWorkflows();
   persist();
   ensureMemoryDir(base);

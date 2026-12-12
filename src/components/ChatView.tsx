@@ -498,6 +498,55 @@ const Composer = memo(function Composer({
   );
 });
 
+const chatRoleCache = new Map<string, ChatRole>();
+const browserOpenCache = new Map<string, boolean>();
+
+function readStoredChatRole(agentId: string | undefined): ChatRole {
+  if (!agentId) return 'runner';
+  const cached = chatRoleCache.get(agentId);
+  if (cached) return cached;
+  try {
+    return window.localStorage.getItem(`tecadrise:chatRole:${agentId}`) === 'owner'
+      ? 'owner'
+      : 'runner';
+  } catch {
+    return 'runner';
+  }
+}
+
+function writeStoredChatRole(agentId: string | undefined, role: ChatRole): void {
+  if (!agentId) return;
+  chatRoleCache.set(agentId, role);
+  try {
+    if (role === 'owner') window.localStorage.setItem(`tecadrise:chatRole:${agentId}`, 'owner');
+    else window.localStorage.removeItem(`tecadrise:chatRole:${agentId}`);
+  } catch {
+    /* ignore */
+  }
+}
+
+function readStoredBrowserOpen(agentId: string | undefined): boolean {
+  if (!agentId) return false;
+  const cached = browserOpenCache.get(agentId);
+  if (cached !== undefined) return cached;
+  try {
+    return window.localStorage.getItem(`tecadrise:browserOpen:${agentId}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeStoredBrowserOpen(agentId: string | undefined, open: boolean): void {
+  if (!agentId) return;
+  browserOpenCache.set(agentId, open);
+  try {
+    if (open) window.localStorage.setItem(`tecadrise:browserOpen:${agentId}`, '1');
+    else window.localStorage.removeItem(`tecadrise:browserOpen:${agentId}`);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function ChatView({
   agent,
   messages,
@@ -516,10 +565,27 @@ export function ChatView({
   modalOpen = false,
 }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
-  const [role, setRole] = useState<ChatRole>('runner');
+  const [role, setRole] = useState<ChatRole>(() => readStoredChatRole(agent?.id));
+  useEffect(() => {
+    writeStoredChatRole(agent?.id, role);
+  }, [agent?.id, role]);
+  const handleRoleChange = (next: ChatRole) => {
+    writeStoredChatRole(agent?.id, next);
+    setRole(next);
+  };
   const [sandboxActive, setSandboxActive] = useState(false);
   const [sandboxHealth, setSandboxHealth] = useState<{ reachable: boolean; error?: string }>({ reachable: true });
-  const [browserOpen, setBrowserOpen] = useState(false);
+  const [browserOpen, setBrowserOpen] = useState<boolean>(() => readStoredBrowserOpen(agent?.id));
+  useEffect(() => {
+    writeStoredBrowserOpen(agent?.id, browserOpen);
+  }, [agent?.id, browserOpen]);
+  const toggleBrowserOpen = () => {
+    setBrowserOpen((prev) => {
+      const next = !prev;
+      writeStoredBrowserOpen(agent?.id, next);
+      return next;
+    });
+  };
   const [browserUrlInput, setBrowserUrlInput] = useState('');
   const [browserError, setBrowserError] = useState('');
   const [browserState, setBrowserState] = useState<{
@@ -715,7 +781,7 @@ export function ChatView({
               {effectiveRole === 'owner'
                 ? `Owner${ownerAgent ? ` ${ownerAgent.name}` : ''} · ${ownerModelLabel(agent)}`
                 : readAgentRuntime(agent.config) === RUNTIME_BYOK
-                  ? `BYOK · ${readByokModelId(agent.config)}`
+                  ? `Runner · BYOK · ${readByokModelId(agent.config)}`
                   : `Runner · ${formatModelLabel(agent.model, agent.config)}`}
             </div>
           </div>
@@ -764,7 +830,7 @@ export function ChatView({
           <button
             type="button"
             className={`icon-btn${browserOpen ? ' active' : ''}`}
-            onClick={() => setBrowserOpen((v) => !v)}
+            onClick={toggleBrowserOpen}
             title={browserOpen ? 'Switch back to chat' : 'Open embedded browser (VNC / local HTML / web)'}
             aria-label={browserOpen ? 'Switch back to chat' : 'Open embedded browser'}
           >
@@ -1018,7 +1084,7 @@ export function ChatView({
         ownerName={ownerAgent?.name ?? null}
         busy={busy}
         role={effectiveRole}
-        onRole={setRole}
+        onRole={handleRoleChange}
         onPickOwner={() => onOpenAgentSettings()}
         onSend={onSend}
         onStop={onStop}

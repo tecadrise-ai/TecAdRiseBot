@@ -398,7 +398,7 @@ export async function sendInterbot(fromId: string, toTarget: string, text: strin
     id: uuid(),
     agentId: fromId,
     role: 'interbot',
-    content: `→ ${resolved.label}: ${text}`,
+    content: `← ${resolved.label}: ${text}`,
     meta: JSON.stringify({ toAgentId: resolved.targetAgent.id, toRole: resolved.role, direction: 'out' }),
   });
   broadcastUi('chat:message', { agentId: fromId, message: out }, win());
@@ -411,7 +411,7 @@ export async function sendInterbot(fromId: string, toTarget: string, text: strin
     id: uuid(),
     agentId: fromId,
     role: 'interbot',
-    content: `← ${resolved.label}: ${reply || '(empty)'}`,
+    content: `→ ${resolved.label}: ${reply || '(empty)'}`,
     meta: JSON.stringify({ toAgentId: resolved.targetAgent.id, toRole: resolved.role, direction: 'in' }),
   });
   broadcastUi('chat:message', { agentId: fromId, message: back }, win());

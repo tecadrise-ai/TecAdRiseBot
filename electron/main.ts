@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell, Menu } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, shell, Menu } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -655,6 +655,37 @@ function registerIpc() {
   );
   ipcMain.handle('workflows:start', (_e, input: { workflowId: string; runnerAgentId: string; input?: string }) =>
     workflows.startRun(input)
+  );
+
+  ipcMain.handle('chat:copyImage', (_e, dataBase64: string) => {
+    const buf = Buffer.from(String(dataBase64 || ''), 'base64');
+    const img = nativeImage.createFromBuffer(buf);
+    if (img.isEmpty()) return { ok: false, error: 'Not an image' };
+    clipboard.writeImage(img);
+    return { ok: true };
+  });
+  ipcMain.handle(
+    'chat:saveImage',
+    async (e, payload: { dataBase64: string; name?: string }) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const rawName = String(payload?.name || 'image.png').replace(/[<>:"/\\|?*]+/g, '_');
+      const ext = path.extname(rawName).replace('.', '') || 'png';
+      const saveOpts: Electron.SaveDialogOptions = {
+        defaultPath: rawName,
+        filters: [
+          { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] },
+          { name: 'All files', extensions: ['*'] },
+        ],
+      };
+      const { canceled, filePath } = win
+        ? await dialog.showSaveDialog(win, saveOpts)
+        : await dialog.showSaveDialog(saveOpts);
+      if (canceled || !filePath) return { ok: false };
+      const outExt = path.extname(filePath) || `.${ext}`;
+      const dest = path.extname(filePath) ? filePath : `${filePath}${outExt}`;
+      fs.writeFileSync(dest, Buffer.from(String(payload?.dataBase64 || ''), 'base64'));
+      return { ok: true };
+    }
   );
 
   ipcMain.handle('app:openPath', (_e, p: string) => shell.openPath(p));

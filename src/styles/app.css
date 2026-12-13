@@ -71,10 +71,21 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
 }
 .agent-list::-webkit-scrollbar {
   width: 6px;
   height: 6px;
+}
+.agent-list::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+.sidebar:hover .agent-list {
+  scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
+}
+.sidebar:hover .agent-list::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.18);
 }
 .sidebar-section {
   display: flex;
@@ -807,12 +818,22 @@
   background: #d8d8dc;
   margin: 12px 0;
 }
-.md-body img {
+.chat-image-wrap {
+  position: relative;
+  display: inline-block;
   max-width: 50%;
+  margin: 8px 0 12px;
+  vertical-align: top;
+}
+.chat-image-wrap.zoomed {
+  max-width: 100%;
+}
+.md-body img {
+  max-width: 100%;
   width: auto;
   height: auto;
   display: block;
-  margin: 8px 0 12px;
+  margin: 0;
   border-radius: 10px;
   cursor: zoom-in;
 }
@@ -820,6 +841,31 @@
 .md-user img.zoomed {
   max-width: 100%;
   cursor: zoom-out;
+}
+.chat-image-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: none;
+  gap: 4px;
+  z-index: 2;
+}
+.chat-image-wrap:hover .chat-image-actions {
+  display: flex;
+}
+.chat-image-actions button {
+  height: 26px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 7px;
+  background: rgba(18, 18, 20, 0.72);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chat-image-actions button:hover {
+  background: rgba(18, 18, 20, 0.9);
 }
 .md-user {
   color: inherit;
@@ -833,11 +879,14 @@
 .md-user p:last-child {
   margin-bottom: 0;
 }
+.md-user .chat-image-wrap {
+  margin: 8px 0 0;
+}
 .md-user img {
-  max-width: 50%;
+  max-width: 100%;
   width: auto;
   height: auto;
-  margin: 8px 0 0;
+  margin: 0;
   border-radius: 10px;
   cursor: zoom-in;
 }

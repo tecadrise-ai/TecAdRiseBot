@@ -2097,14 +2097,55 @@ const SANDBOX_TOOL_GROUPS: Array<{
   },
 ];
 
-const SCOPE_STYLE: Record<CpScope | 'agent' | 'host', { bg: string; fg: string; label: string }> = {
+const SCOPE_STYLE: Record<CpScope | 'agent' | 'host' | 'sdk' | 'noSandbox' | 'alsoSandbox', { bg: string; fg: string; label: string }> = {
   external: { bg: '#dbe6fd', fg: '#1e3a8a', label: 'external' },
   owner: { bg: '#e8e6fb', fg: '#4c3f91', label: 'owner' },
   runner: { bg: '#e6f4ea', fg: '#1e6b3a', label: 'runner' },
   run: { bg: '#fbdccc', fg: '#9a3412', label: 'run' },
   agent: { bg: '#e6f4ea', fg: '#1e6b3a', label: 'agent VM' },
   host: { bg: '#dbe6fd', fg: '#1e3a8a', label: 'host admin' },
+  sdk: { bg: '#e8e6fb', fg: '#4c3f91', label: 'Cursor SDK' },
+  alsoSandbox: { bg: '#e6f4ea', fg: '#1e6b3a', label: 'also in Sandbox' },
+  noSandbox: { bg: '#fbdccc', fg: '#9a3412', label: 'off in Sandbox' },
 };
+
+const CURSOR_SDK_TOOL_GROUPS: Array<{
+  group: string;
+  scopes: Array<'sdk' | 'alsoSandbox' | 'noSandbox'>;
+  tools: string[];
+  notes: string;
+}> = [
+  {
+    group: 'Web & Media (Prefer first)',
+    scopes: ['sdk', 'alsoSandbox'],
+    tools: ['webSearch', 'webFetch', 'generateImage'],
+    notes: 'Prefer webSearch/webFetch before Playwright MCP for quick lookups and page reads (use Playwright for JS/interactive/login flows). Prefer generateImage before paid Fal.ai for standard image generation.',
+  },
+  {
+    group: 'Local Files & Shell',
+    scopes: ['sdk', 'noSandbox'],
+    tools: ['read', 'edit', 'delete', 'ls', 'glob', 'grep', 'shell'],
+    notes: 'Direct workspace file and shell tools. Automatically disabled via disallowedTools when Sandbox mode is ON (use tecadrise-sandbox instead).',
+  },
+  {
+    group: 'Code & Diagnostics',
+    scopes: ['sdk', 'alsoSandbox'],
+    tools: ['semSearch', 'readLints', 'applyAgentDiff'],
+    notes: 'Semantic search, linter diagnostics, and diff application inside the agent workspace.',
+  },
+  {
+    group: 'Tasks & Subagents',
+    scopes: ['sdk', 'alsoSandbox'],
+    tools: ['updateTodos', 'readTodos', 'task', 'askQuestion', 'await'],
+    notes: 'In-turn checklists (rendered as the Task list card in chat), subagent spawning (task is disabled in Sandbox), and turn control.',
+  },
+  {
+    group: 'MCP Bridge',
+    scopes: ['sdk', 'alsoSandbox'],
+    tools: ['mcp'],
+    notes: 'Grants access to attached MCP servers (tecadrise Control Plane, tecadrise-sandbox, Connectors, and custom MCPs).',
+  },
+];
 
 function ControlPlaneToolsTable() {
   return (
@@ -2184,11 +2225,84 @@ function ControlPlaneToolsTable() {
   );
 }
 
+function CursorSdkToolsTable() {
+  return (
+    <div style={{ marginTop: 8 }}>
+      <p className="hint" style={{ marginBottom: 10 }}>
+        Injected automatically by <code>@cursor/sdk</code> on every Cursor SDK turn (not present in BYOK mode). Agents are instructed to prefer these built-ins first before heavier or paid external MCPs (e.g. <code>webSearch</code>/<code>webFetch</code> before Playwright, <code>generateImage</code> before Fal.ai).
+      </p>
+      <div style={{ border: '1px solid #e3e3e6', borderRadius: 12, overflow: 'hidden', background: '#fff' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+          <thead>
+            <tr style={{ background: '#f6f6f7', textAlign: 'left', borderBottom: '1px solid #e3e3e6' }}>
+              <th style={{ padding: '8px 10px', width: '18%', fontWeight: 600 }}>Group</th>
+              <th style={{ padding: '8px 10px', width: '18%', fontWeight: 600 }}>Availability</th>
+              <th style={{ padding: '8px 10px', width: '30%', fontWeight: 600 }}>Tools</th>
+              <th style={{ padding: '8px 10px', width: '34%', fontWeight: 600 }}>Purpose &amp; preference</th>
+            </tr>
+          </thead>
+          <tbody>
+            {CURSOR_SDK_TOOL_GROUPS.map((row, idx) => (
+              <tr
+                key={row.group}
+                style={{
+                  borderTop: idx === 0 ? 'none' : '1px solid #ececef',
+                  verticalAlign: 'top',
+                }}
+              >
+                <td style={{ padding: '8px 10px', fontWeight: 600, color: '#1a1a1a' }}>{row.group}</td>
+                <td style={{ padding: '8px 10px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {row.scopes.map((sc) => (
+                      <span
+                        key={sc}
+                        style={{
+                          background: SCOPE_STYLE[sc].bg,
+                          color: SCOPE_STYLE[sc].fg,
+                          padding: '1px 6px',
+                          borderRadius: 5,
+                          fontSize: 11,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {SCOPE_STYLE[sc].label}
+                      </span>
+                    ))}
+                  </div>
+                </td>
+                <td style={{ padding: '8px 10px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {row.tools.map((t) => (
+                      <code
+                        key={t}
+                        style={{
+                          background: '#f3f3f5',
+                          padding: '1px 5px',
+                          borderRadius: 4,
+                          fontSize: 11.5,
+                          color: '#222',
+                        }}
+                      >
+                        {t}
+                      </code>
+                    ))}
+                  </div>
+                </td>
+                <td style={{ padding: '8px 10px', color: '#55555a', lineHeight: 1.4 }}>{row.notes}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function SandboxMcpToolsTable() {
   return (
     <div style={{ marginTop: 8 }}>
       <p className="hint" style={{ marginBottom: 10 }}>
-        Attached automatically as <code>tecadrise-sandbox</code> (via local proxy <code>/mcp/sandbox/:agentId/:token</code>) whenever Sandbox mode is enabled for an agent. Replaces local Windows file/shell tools with an isolated Firecracker Linux microVM.
+        Attached automatically as <code>tecadrise-sandbox</code> (via local proxy <code>/mcp/sandbox/:agentId/:token</code>) whenever Sandbox mode is enabled for an agent. Replaces local Windows file/shell tools with an isolated Cloud Hypervisor Linux microVM.
       </p>
       <div style={{ border: '1px solid #e3e3e6', borderRadius: 12, overflow: 'hidden', background: '#fff' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
@@ -2844,6 +2958,8 @@ export function SettingsModal({ open, initialTab, highlightConnector, onClose, s
                     />
                     <h3 className="arch-sub">Control Plane MCP (tecadrise)</h3>
                     <ControlPlaneToolsTable />
+                    <h3 className="arch-sub">Cursor SDK tools</h3>
+                    <CursorSdkToolsTable />
                     <h3 className="arch-sub">Sandbox MCP (tecadrise-sandbox)</h3>
                     <SandboxMcpToolsTable />
                     <div className="arch-end-space" />

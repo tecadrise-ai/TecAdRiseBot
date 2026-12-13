@@ -1009,6 +1009,7 @@ async function runAgentTurnInner(opts: {
     extraSystem: [runtime === RUNTIME_BYOK ? BYOK_MCP_HINT : '', extras?.extraSystem || ''].filter(Boolean).join('\n\n'),
     checklist: extras?.checklistBlock,
     sandboxActive: sandboxOn,
+    isCursorSdk: runtime !== RUNTIME_BYOK,
   });
 
   const turnPrompt = [recoveredChat, userBody ? `User:\n${userBody}` : ''].filter(Boolean).join('\n\n');

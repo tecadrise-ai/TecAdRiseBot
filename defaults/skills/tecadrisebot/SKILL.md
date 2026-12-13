@@ -14,6 +14,13 @@ All built-in TecAdRiseBot capabilities are exposed as typed tools on the **`teca
 - **Peers**: `list_peers`, `message_agent` (supports `agent:owner` / `agent:runner` addressing)
 - **Secrets & Connectors**: `list_secret_names` (names only), `show_connector`
 
+## Cursor SDK Built-in Tools (Prefer First)
+
+When running on the **Cursor SDK** runtime (not BYOK), prefer built-in SDK tools before external or paid MCPs:
+- Use **`webSearch`** and **`webFetch`** before Playwright MCP or external search MCPs (reserve Playwright for interactive JS, clicks, forms, or logged-in pages).
+- Use **`generateImage`** before Fal.ai for standard image generation (use Fal.ai only for specific Fal models, video, or specialized image edits).
+- Use built-in **`read` / `edit` / `delete` / `ls` / `glob` / `grep` / `shell` / `semSearch` / `readLints`** for local workspace work (disabled when Sandbox mode is ON — use `tecadrise-sandbox` instead).
+
 ## Guardrails
 
 - Never decrypt `secrets.bin`, print secret values, or write secrets into Soul, Memory, files, or chat.

@@ -34,6 +34,26 @@ describe('buildHostSystemPrompt', () => {
     assert.doesNotMatch(text, /ARCHITECTURE/);
     assert.doesNotMatch(text, /TodoWrite/);
     assert.doesNotMatch(text, /unless the user asked/);
+    assert.match(text, /Cursor SDK built-in tools/);
+    assert.match(text, /webSearch/);
+    assert.match(text, /generateImage/);
     assert.match(text, /Today UTC: \d{4}-\d{2}-\d{2}\.$/);
+  });
+
+  it('omits Cursor SDK built-in tools guidance in BYOK mode', () => {
+    const text = buildHostSystemPrompt({
+      agentName: 'FreeVA1',
+      agentId: 'byok1',
+      modelLabel: 'gemini-3.6-flash',
+      workspace: 'C:/ws',
+      memoryDir: 'C:/mem',
+      skillsIndex: '',
+      soul: '',
+      system: 'Sys',
+      memory: 'Mem',
+      isCursorSdk: false,
+    });
+    assert.doesNotMatch(text, /Cursor SDK built-in tools/);
+    assert.doesNotMatch(text, /generateImage/);
   });
 });

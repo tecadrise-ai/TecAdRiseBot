@@ -1,3 +1,56 @@
+/**
+ * Wrap bare http(s) URLs as CommonMark autolinks (`<https://...>`) so marked
+ * does not eat `_` inside paths as emphasis (e.g. mw_realtimeheadlines).
+ * Skips fenced/inline code and URLs already in markdown links.
+ */
+export function wrapBareHttpUrls(md: string): string {
+  return String(md || '')
+    .split(/(```[\s\S]*?```)/)
+    .map((block, i) => {
+      if (i % 2 === 1) return block;
+      return block
+        .split(/(`[^`]*`)/)
+        .map((seg, j) => (j % 2 === 1 ? seg : wrapBareHttpUrlsInText(seg)))
+        .join('');
+    })
+    .join('');
+}
+
+function wrapBareHttpUrlsInText(s: string): string {
+  return s.replace(
+    /(?<!\]\()(?<!<)https?:\/\/[^\s<>"'`]+/gi,
+    (raw) => {
+      const { url, trail } = peelUrlTrail(raw);
+      if (!url) return raw;
+      return `<${url}>${trail}`;
+    }
+  );
+}
+
+function peelUrlTrail(raw: string): { url: string; trail: string } {
+  let url = raw;
+  let trail = '';
+  while (url.length) {
+    const last = url[url.length - 1];
+    if (last === '.' || last === ',' || last === ';' || last === ':') {
+      trail = last + trail;
+      url = url.slice(0, -1);
+      continue;
+    }
+    if (last === ')') {
+      const open = (url.match(/\(/g) || []).length;
+      const close = (url.match(/\)/g) || []).length;
+      if (close > open) {
+        trail = last + trail;
+        url = url.slice(0, -1);
+        continue;
+      }
+    }
+    break;
+  }
+  return { url, trail };
+}
+
 /** If the SDK flattened markdown into one line, put structure back. */
 export function restoreFlattenedMarkdown(raw: string): string {
   const normalized = String(raw || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');

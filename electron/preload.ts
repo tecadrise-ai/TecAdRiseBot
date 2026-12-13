@@ -115,6 +115,10 @@ const api = {
       opts?: { ownerOfRunnerId?: string }
     ) => ipcRenderer.invoke('chat:send', agentId, text, attachments ?? [], opts),
     stop: (agentId: string) => ipcRenderer.invoke('chat:stop', agentId),
+    copyImage: (dataBase64: string): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('chat:copyImage', dataBase64),
+    saveImage: (payload: { dataBase64: string; name?: string }): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('chat:saveImage', payload),
   },
   interbot: {
     send: (fromAgentId: string, toAgentId: string, text: string) =>

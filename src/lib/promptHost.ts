@@ -15,12 +15,25 @@ export type HostPromptInput = {
   extraSystem?: string;
   checklist?: string;
   sandboxActive?: boolean;
+  /** True for Cursor SDK runtime (has built-in tools like webSearch, webFetch, generateImage). False for BYOK. */
+  isCursorSdk?: boolean;
 };
 
 export function buildHostSystemPrompt(input: HostPromptInput): string {
   const hostToolsLine = input.sandboxActive
     ? '- Sandbox microVM (`tecadrise-sandbox`): **Sandbox isolation is ON.** Local Windows file/shell tools are disabled. Run ALL shell commands and file operations inside your isolated Linux microVM using `tecadrise-sandbox` tools (`/workspace` persists across runs; shared secrets live in `/workspace/.sbx/keys.env`). Connected apps and `tecadrise` Control Plane tools remain available.\n'
     : '- Workspace files & shell (`tecadrise`): `list_dir`, `read_file`, `write_file`, `shell`.\n';
+
+  const cursorSdkToolsBlock =
+    input.isCursorSdk === false
+      ? ''
+      : 'Cursor SDK built-in tools (prefer these first before external or paid MCPs):\n' +
+        '- Web & media: `webSearch`, `webFetch`, `generateImage`.\n' +
+        (input.sandboxActive
+          ? '- Local host `read`/`edit`/`delete`/`ls`/`glob`/`grep`/`shell`/`task` are disabled in Sandbox mode; use `tecadrise-sandbox` for files and shell.\n'
+          : '- Workspace & code: `read`, `edit`, `delete`, `ls`, `glob`, `grep`, `shell`, `semSearch`, `readLints`, `applyAgentDiff`.\n') +
+        '- Tasks & control: `updateTodos`, `readTodos`, `askQuestion`, `await`.\n' +
+        '- Preference rule: use `webSearch` / `webFetch` before Playwright MCP or external search MCPs (use Playwright only for interactive JS, clicks, forms, or logged-in pages); use `generateImage` before Fal.ai for standard image generation (use Fal.ai only for specific Fal models, video, or specialized image edits).';
 
   return [
     input.system.trim(),
@@ -37,6 +50,7 @@ export function buildHostSystemPrompt(input: HostPromptInput): string {
       '- Peers & Connectors: `list_peers`, `message_agent` (supports `agent:owner` / `agent:runner` addressing), `list_secret_names`, `show_connector`.\n' +
       hostToolsLine +
       '- Rules: never write directly to `tecadrisebot.db`; never decrypt `secrets.bin`; never print secrets or write them to Soul, memory, or files; if a built-in `tecadrise*` MCP server fails to connect, stop immediately and tell the user.',
+    cursorSdkToolsBlock,
     input.checklist || '',
     input.soul ? `Soul:\n${input.soul}` : '',
     input.skillsIndex ? `Skills:\n${input.skillsIndex}` : '',

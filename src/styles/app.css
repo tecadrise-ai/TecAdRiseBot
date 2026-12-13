@@ -2861,6 +2861,8 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: #f6f6f7;
 }
 
@@ -2904,6 +2906,8 @@
   flex: 1;
   min-height: 0;
   position: relative;
+  overflow: hidden;
+  overscroll-behavior: none;
   display: flex;
   align-items: center;
   justify-content: center;

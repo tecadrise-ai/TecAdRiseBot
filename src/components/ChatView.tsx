@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Agent, ChatMessage, WorkflowRunView } from '../types';
 import { WorkflowCard } from './WorkflowCard';
 import { MarkdownBody } from './MarkdownBody';
@@ -652,9 +652,18 @@ export function ChatView({
     const ro = new ResizeObserver(syncBounds);
     ro.observe(el);
     window.addEventListener('resize', syncBounds);
+    const blockLeakedWheel = (e: WheelEvent) => {
+      const r = el.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener('wheel', blockLeakedWheel, { capture: true, passive: false });
     return () => {
       ro.disconnect();
       window.removeEventListener('resize', syncBounds);
+      window.removeEventListener('wheel', blockLeakedWheel, { capture: true });
     };
   }, [agent?.id, browserOpen, modalOpen]);
 
@@ -737,9 +746,11 @@ export function ChatView({
     if (lastRole === 'user') stickToBottom.current = true;
   }, [lastMessageId, lastRole]);
 
-  useEffect(() => {
-    if (stickToBottom.current) bottomRef.current?.scrollIntoView({ behavior: 'auto' });
-  }, [messages, streamingId]);
+  useLayoutEffect(() => {
+    if (!browserOpen && stickToBottom.current) {
+      bottomRef.current?.scrollIntoView({ behavior: 'auto' });
+    }
+  }, [messages, streamingId, browserOpen]);
 
   const wfRunIdOf = new Map<string, string>();
   const wfLastMsg = new Map<string, string>();

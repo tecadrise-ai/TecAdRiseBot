@@ -136,6 +136,9 @@ function ensureView(win: BrowserWindow): WebContentsView {
     lastError = '';
     emitState(win);
   });
+  wc.on('dom-ready', () => {
+    void wc.insertCSS('html, body { overscroll-behavior: none !important; }').catch(() => {});
+  });
   wc.on('did-stop-loading', () => emitState(win));
   wc.on('page-title-updated', () => emitState(win));
   wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {

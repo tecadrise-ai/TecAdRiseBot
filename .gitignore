@@ -19,6 +19,7 @@ tests/evals/labels/
 tests/evals/logs/
 tests/coding_todo.md
 HANDOVER_TEMP.md
+DEPLOY_TO_WINDOWS.md
 .DS_Store
 Thumbs.db
 *.local

@@ -15,6 +15,7 @@ import { abortByokTurn, runByokCompletion } from './byok/runner.ts';
 import { DEFAULT_MODEL_ID, formatModelLabel, readLastMessages, readToastEnabled, toSdkModel, type CatalogModel } from '../src/lib/modelOptions.ts';
 import { maybeNotifyChatDone } from './notify.ts';
 import { parseMcpJson, mergeMcpServers, mcpJsonFromServers, type McpServers } from '../src/lib/mcpConfig.ts';
+import { omitPlaywrightMcp, turnNeedsPlaywright } from '../src/lib/mcpPlaywright.ts';
 import { buildHostSystemPrompt } from '../src/lib/promptHost.ts';
 import { labelsFromUnknown, mergeUsed } from '../src/lib/usedHoldings.ts';
 import { agentMcpExtras } from './mcpControlPlane.ts';
@@ -596,7 +597,8 @@ function expandEnvRefs(servers: McpServers): McpServers {
 async function mcpServersForAgent(
   config: Record<string, unknown> | null | undefined,
   cwd: string,
-  extraMcp?: McpServers
+  extraMcp?: McpServers,
+  opts?: { includePlaywright?: boolean }
 ): Promise<McpServers | undefined> {
   const always = mergeMcpServers(serversFromUnknown(config?.mcpServers ?? {}), extraMcp || {});
   const shared = mergeMcpServers(loadGlobalMcpServers(), await connectorMcpServers());
@@ -607,7 +609,8 @@ async function mcpServersForAgent(
     const stdio = Boolean(server.command) && !server.url && server.type !== 'http' && server.type !== 'sse';
     pinned[name] = stdio ? { ...server, cwd: server.cwd || cwd } : server;
   }
-  return pinned;
+  if (opts?.includePlaywright) return pinned;
+  return omitPlaywrightMcp(pinned, Object.keys(extraMcp || {}));
 }
 
 function localAgentOpts(cwd: string, extraDirs: string[] = []) {
@@ -980,7 +983,10 @@ async function runAgentTurnInner(opts: {
     userBody = offloadLongText(cwd, 'last_user.md', userBody);
   }
 
-  const mcpForTurn = await mcpServersForAgent(agent.config, cwd, extras?.extraMcp);
+  const includePlaywright = turnNeedsPlaywright(
+    [opts.userText, extras?.extraSystem || '', extras?.checklistBlock || ''].join('\n')
+  );
+  const mcpForTurn = await mcpServersForAgent(agent.config, cwd, extras?.extraMcp, { includePlaywright });
   const attachedMcp = Object.keys(mcpForTurn || {});
   const labelsOf = (node: unknown) => labelsFromUnknown(node, 0, new Set(), attachedMcp);
 

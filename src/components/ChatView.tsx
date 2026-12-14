@@ -550,6 +550,27 @@ const Composer = memo(function Composer({
 
 const chatRoleCache = new Map<string, ChatRole>();
 const browserOpenCache = new Map<string, boolean>();
+const chatScrollByAgent = new Map<string, { top: number; stick: boolean }>();
+
+function saveChatScroll(agentId: string | undefined, el: HTMLDivElement | null): void {
+  if (!agentId || !el) return;
+  const stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  chatScrollByAgent.set(agentId, { top: el.scrollTop, stick });
+}
+
+function applyChatScroll(
+  agentId: string | undefined,
+  el: HTMLDivElement | null,
+  bottomEl: HTMLDivElement | null
+): void {
+  if (!agentId || !el) return;
+  const saved = chatScrollByAgent.get(agentId);
+  if (!saved || saved.stick) {
+    bottomEl?.scrollIntoView({ behavior: 'auto' });
+    return;
+  }
+  el.scrollTop = saved.top;
+}
 
 function readStoredChatRole(agentId: string | undefined): ChatRole {
   if (!agentId) return 'runner';
@@ -616,6 +637,7 @@ export function ChatView({
   modalOpen = false,
 }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
+  const transcriptRef = useRef<HTMLDivElement>(null);
   const [role, setRole] = useState<ChatRole>(() => readStoredChatRole(agent?.id));
   useEffect(() => {
     writeStoredChatRole(agent?.id, role);
@@ -633,6 +655,7 @@ export function ChatView({
   const toggleBrowserOpen = () => {
     setBrowserOpen((prev) => {
       const next = !prev;
+      if (next) saveChatScroll(agent?.id, transcriptRef.current);
       writeStoredBrowserOpen(agent?.id, next);
       return next;
     });
@@ -789,7 +812,7 @@ export function ChatView({
     };
   }, [agent?.id]);
   /** Follow new output only while the user is at the bottom, so reading older messages is not interrupted. */
-  const stickToBottom = useRef(true);
+  const stickToBottom = useRef(chatScrollByAgent.get(agent?.id || '')?.stick !== false);
   const lastMessageId = messages[messages.length - 1]?.id;
   const lastRole = messages[messages.length - 1]?.role;
 
@@ -798,10 +821,18 @@ export function ChatView({
   }, [lastMessageId, lastRole]);
 
   useLayoutEffect(() => {
-    if (!browserOpen && stickToBottom.current) {
+    if (browserOpen) return;
+    if (stickToBottom.current) {
       bottomRef.current?.scrollIntoView({ behavior: 'auto' });
+      return;
     }
-  }, [messages, streamingId, browserOpen]);
+    applyChatScroll(agent?.id, transcriptRef.current, bottomRef.current);
+  }, [agent?.id, messages, streamingId, browserOpen]);
+
+  useEffect(() => {
+    const id = agent?.id;
+    return () => saveChatScroll(id, transcriptRef.current);
+  }, [agent?.id]);
 
   const wfRunIdOf = new Map<string, string>();
   const wfLastMsg = new Map<string, string>();
@@ -1056,10 +1087,12 @@ export function ChatView({
       ) : (
         <>
       <div
+        ref={transcriptRef}
         className="transcript"
         onScroll={(e) => {
           const el = e.currentTarget;
           stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          saveChatScroll(agent.id, el);
         }}
       >
         {messages.length === 0 && (
@@ -1128,7 +1161,8 @@ export function ChatView({
             m.id === streamingId &&
             (m.content ||
               (m.id === liveTodoMessageId && liveTodos.length) ||
-              parseMessageTodos(m.meta).length)
+              parseMessageTodos(m.meta).length ||
+              Boolean(wfRunIdOf.get(m.id)))
         ) ? (
           <div className="bubble-row assistant thinking-row" aria-live="polite">
             <div className="bubble assistant streaming">

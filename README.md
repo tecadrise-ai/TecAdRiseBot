@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6">
-  <img alt="Version 0.1.13" src="https://img.shields.io/badge/version-0.1.13-blue">
+  <img alt="Version 0.1.14" src="https://img.shields.io/badge/version-0.1.14-blue">
   <img alt="Electron + React + TypeScript" src="https://img.shields.io/badge/stack-Electron%20%7C%20React%20%7C%20TypeScript-informational">
 </p>
 
@@ -72,8 +72,9 @@ Everything runs locally: chats in a local database, keys in an encrypted store, 
 
 **Tools and integrations**
 - **Unified Control Plane MCP (`tecadrise`)** on `127.0.0.1:8787` (`POST /mcp` and `POST /api/tools/:name`) with role-scoped Bearer tokens (`external`, `owner`, `runner`, `run`) — copyable `mcp.json` in **Settings → MCP**
-- Common MCP servers for all agents plus per-agent MCP JSON; ships with Playwright (local `npx`) and AgentMail (hosted HTTP)
-- HTTP connectors (GitHub, Zoho, AgentMail, Sandbox MCP and more)
+- Common MCP servers for all agents plus per-agent MCP JSON
+- HTTP connectors (GitHub, Zoho, AgentMail, Sandbox MCP, **Playwright Extension**, and more). Playwright Extension is a managed local HTTP MCP that drives your running Chrome/Brave via the Playwright MCP Bridge (token in `secrets.bin`); it does not launch a separate agent browser
+- Copy and save images from chat; autolinked `http(s)` URLs including those with underscores
 - Per-agent **Sandbox microVM** isolation (Cloud Hypervisor via [sandbox-mcp](https://github.com/tecadrise-ai/sandbox-mcp)): disables local Windows shell/file tools when enabled, optional **Mount local workspace** with **Read only** mode, scopes secrets to `/workspace/.sbx/keys.env`, and keeps connectors working
 - Attachments: images to the model, other files to `uploads/`
 
@@ -82,6 +83,8 @@ Everything runs locally: chats in a local database, keys in an encrypted store, 
 - Windows toast notifications when an agent or step needs your action
 
 **Observability**
+- Live turn status (phase label plus `MM:SS.t [MM:SS.t]` total and step timers) from SDK/MCP startup through thinking, tools, and writing
+- Each agent's chat transcript remembers its scroll position when you switch bots
 - Chat bubble footer with Runner/Owner role, finish time and token usage
 - Local usage table (tokens per agent)
 - JSONL traces for chat turns and step workflows (30-day retention)
@@ -186,7 +189,7 @@ On first launch the app copies these into App data if they are missing:
 | `defaults/skills/memory-management/` and `defaults/skills/tecadrisebot/` | App data `skills/` | if that skill folder has no `SKILL.md` yet |
 | `defaults/mcp-servers.json` | Common MCP setting | only when that setting is empty |
 
-Playwright needs Node and `npx` on PATH. AgentMail may open a browser login on first use. Updates are checked against [latest.json](https://tecadrise.ai/downloads/tecadrisebot/latest.json) in **Settings → Updates**; the published installer, `latest.json` and the git tag are the same commit.
+The Playwright Extension connector needs Node/`npx` on PATH and the Playwright MCP Bridge extension in Chrome or Brave. AgentMail may open a browser login on first use. Updates are checked against [latest.json](https://tecadrise.ai/downloads/tecadrisebot/latest.json) in **Settings → Updates**; the published installer, `latest.json` and the git tag are the same commit.
 
 ## Local HTTP API
 

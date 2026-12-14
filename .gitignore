@@ -26,6 +26,7 @@ Thumbs.db
 .vite/
 
 .playwright-mcp/
+x-profile-snapshot.yml
 run/
 uploads/
 solar-temp-sensor/

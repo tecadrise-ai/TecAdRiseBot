@@ -6,6 +6,28 @@ Internal deploy steps stay on this machine in the gitignored `release/` folder. 
 
 ## [Unreleased]
 
+## [0.1.14] — 2026-12-14
+
+### Added
+
+- **Playwright Extension connector** (Settings → Connectors): managed local HTTP MCP (`--extension`) with the extension token stored in `secrets.bin`, optional Brave/Chrome path and session name; attaches to your running browser instead of launching a separate Playwright window
+- Live turn status bar with a fixed-width timer (`MM:SS.t [step]`) and phase labels (`Starting Cursor SDK`, `Waiting for model response…`, `Thinking…`, `Running tool: …`, `Writing response…`) that keep ticking until the turn ends
+- Copy and Save actions on images in chat
+- Autolinked `http(s)` URLs in markdown, including paths with underscores
+- Cursor SDK built-in tools table in **Settings → Architecture**, with a prefer-first prompt (use `webSearch`/`webFetch` before Playwright, `generateImage` before Fal.ai)
+- Per-agent chat transcript scroll position when switching bots in the sidebar
+
+### Changed
+
+- Default Common MCP no longer ships a stdio `npx @playwright/mcp` server; leftover stdio Playwright entries are absorbed into the Playwright Extension connector
+- Cursor SDK uses HTTP/1.1 streams and agent retries to reduce `NGHTTP2_INTERNAL_ERROR` / HTTP/2 reset failures
+
+### Fixed
+
+- Embedded Browser wheel events no longer scroll the chat, and returning from Browser keeps the transcript at the bottom when you were following new messages
+- Duplicate live-status timer bubble no longer appears under a starting workflow card
+- Sidebar last-message and chat URL handling for SDK-style links with underscores
+
 ## [0.1.13] — 2026-12-12
 
 ### Added
@@ -133,7 +155,8 @@ Keys stay in `secrets.bin`.
 - Settings → Updates checks tecadrise.ai for a newer installer
 - Publish only when the git tag matches the exe
 
-[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.13...HEAD
+[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.14...HEAD
+[0.1.14]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.14
 [0.1.13]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.13
 [0.1.12]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.12
 [0.1.11]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.11

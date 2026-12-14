@@ -89,7 +89,7 @@ function LiveStatusBar({
   return (
     <div className={`live-status-bar${compact ? ' compact' : ''}`} aria-live="polite">
       <span className="live-timer" title="Total elapsed (current step)">
-        {formatElapsedFixed(totalMs)} ({formatElapsedFixed(stepMs)})
+        {formatElapsedFixed(totalMs)} [{formatElapsedFixed(stepMs)}]
       </span>
       <span className="thinking" aria-hidden="true">
         <span className="thinking-dot" />

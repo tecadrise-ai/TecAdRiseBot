@@ -641,7 +641,8 @@ async function getHandle(
   systemPrompt?: string,
   extraDirs: string[] = [],
   extraMcp?: McpServers,
-  pinnedMcp?: McpServers
+  pinnedMcp?: McpServers,
+  onPhase?: (phase: string) => void
 ): Promise<CursorAgent> {
   // One SDK agent per turn. Never reuse the conversation: a kept session grew
   // context without bound. Chat in the UI is our history; Cursor gets a new run.
@@ -650,6 +651,7 @@ async function getHandle(
 
   const { Agent } = await loadCursorSdk();
   if (oldAgentId) {
+    onPhase?.('Cleaning up previous SDK session…');
     try {
       await Agent.delete(oldAgentId, { cwd });
     } catch {
@@ -657,6 +659,7 @@ async function getHandle(
     }
   }
   if (!modelCatalog.length) {
+    onPhase?.('Loading Cursor model catalog…');
     try {
       await listModels();
     } catch {
@@ -667,6 +670,8 @@ async function getHandle(
   const mcpServers = pinnedMcp ?? (await mcpServersForAgent(agent.config, cwd, extraMcp));
   const local = localAgentOpts(cwd, extraDirs);
   const sandboxOn = isSandboxActive(agent.id);
+  const mcpCount = Object.keys(mcpServers || {}).length;
+  onPhase?.(`Starting Cursor SDK (${mcpCount} MCP${mcpCount === 1 ? '' : 's'})…`);
 
   const handle = (await Agent.create({
     apiKey,
@@ -928,6 +933,21 @@ async function runAgentTurnInner(opts: {
     broadcastUi(channel, payload, opts.win);
   };
 
+  const turnStartedAt = Date.now();
+  let lastPhase = '';
+  const emitPhase = (phase: string) => {
+    const clean = String(phase || '').trim();
+    if (!clean || clean === lastPhase) return;
+    lastPhase = clean;
+    emit('chat:stream-status', {
+      agentId: opts.agentId,
+      messageId: assistantMessageId,
+      phase: clean,
+      startedAt: turnStartedAt,
+      phaseStartedAt: Date.now(),
+    });
+  };
+
   emit('chat:message', {
     agentId: opts.agentId,
     message: db.listMessages(opts.agentId).find((m) => m.id === userMessageId),
@@ -935,8 +955,10 @@ async function runAgentTurnInner(opts: {
   emit('chat:stream-start', {
     agentId: opts.agentId,
     messageId: assistantMessageId,
+    startedAt: turnStartedAt,
     meta: extras?.meta && Object.keys(extras.meta).length ? JSON.stringify(extras.meta) : null,
   });
+  emitPhase('Preparing workspace & MCPs…');
   claimed.add(opts.agentId);
   liveTurns.set(opts.agentId, { assistantMessageId, win: opts.win });
 
@@ -1128,6 +1150,7 @@ async function runAgentTurnInner(opts: {
         emit('chat:stream-error', { agentId: opts.agentId, messageId: assistantMessageId, error: assembled });
       } else {
         const provider = getByokProvider(providerId);
+        emitPhase(`Contacting ${provider?.name || 'BYOK'}…`);
         assembled = packAssistantBody(`Contacting ${provider?.name || 'BYOK'}…`, '');
         db.updateMessageContent(assistantMessageId, assembled);
         emit('chat:stream-delta', {
@@ -1144,6 +1167,7 @@ async function runAgentTurnInner(opts: {
           images: imageParts,
           mcpServers: mcpForTurn,
           onDelta: (think, reply) => {
+            emitPhase(reply ? 'Writing response…' : 'Thinking…');
             assembled = packAssistantBody(think, reply);
             db.updateMessageContent(assistantMessageId, assembled);
             emit('chat:stream-delta', {
@@ -1198,7 +1222,8 @@ async function runAgentTurnInner(opts: {
       customSystemPrompt ? hostSystemPrompt : undefined,
       extraDirs,
       extras?.extraMcp,
-      mcpForTurn
+      mcpForTurn,
+      emitPhase
     );
 
     const sendOnce = async (h: CursorAgent) => {
@@ -1344,7 +1369,13 @@ async function runAgentTurnInner(opts: {
             used,
           });
         }
+        if (update.type === 'tool-call-started') {
+          const tc = update.toolCall as { type?: string; name?: string } | undefined;
+          const toolName = String(tc?.name || tc?.type || 'tool').replace(/^mcp_/, '');
+          emitPhase(`Running tool: ${toolName}…`);
+        }
         if (update.type === 'tool-call-completed') {
+          emitPhase('Processing tool result…');
           addImgs(imagesFromUnknown(update.toolCall ?? update));
           persistVisible();
           emit('chat:stream-delta', {
@@ -1373,10 +1404,12 @@ async function runAgentTurnInner(opts: {
         if (published) return;
         if (stopRequested.has(opts.agentId)) return;
         if (update.type === 'thinking-delta' && update.text) {
+          emitPhase('Thinking…');
           thinkText += update.text;
           emitDelta(false);
         }
         if (update.type === 'text-delta' && update.text) {
+          emitPhase('Writing response…');
           turnText += update.text;
           emitDelta(true);
         }
@@ -1386,6 +1419,7 @@ async function runAgentTurnInner(opts: {
       const sdkPrompt = customSystemPrompt
         ? turnPrompt
         : [hostSystemPrompt, turnPrompt].filter(Boolean).join('\n\n');
+      emitPhase('Waiting for model response…');
       const run = await h.send(
         imageParts.length
           ? { text: sdkPrompt, images: imageParts }

@@ -1,8 +1,11 @@
 import type { McpServerEntry, McpServers } from './mcpConfig.ts';
 
 export function isPlaywrightMcpEntry(name: string, server?: McpServerEntry | null): boolean {
+  // HTTP/SSE Playwright servers (e.g. the managed Playwright Extension Connector)
+  // have no per-turn npx startup cost and should stay attached.
+  if (server?.url || server?.type === 'http' || server?.type === 'sse') return false;
   if (/playwright/i.test(name)) return true;
-  const blob = `${server?.command || ''} ${(server?.args || []).join(' ')} ${server?.url || ''}`;
+  const blob = `${server?.command || ''} ${(server?.args || []).join(' ')}`;
   return /playwright/i.test(blob);
 }
 

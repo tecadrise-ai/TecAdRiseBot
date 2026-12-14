@@ -149,6 +149,8 @@ type ConnectorRow = {
   hasAdminKey?: boolean;
   reachable?: boolean;
   healthError?: string;
+  executablePath?: string;
+  sessionName?: string;
 };
 
 function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
@@ -172,6 +174,10 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
   const [showCtx, setShowCtx] = useState(false);
   const [falKey, setFalKey] = useState('');
   const [showFal, setShowFal] = useState(false);
+  const [pwToken, setPwToken] = useState('');
+  const [showPwToken, setShowPwToken] = useState(false);
+  const [pwExe, setPwExe] = useState('');
+  const [pwSession, setPwSession] = useState('TecAdRiseBot');
   const [sbxUrl, setSbxUrl] = useState('');
   const [sbxFp, setSbxFp] = useState('');
   const [showSbxFp, setShowSbxFp] = useState(false);
@@ -217,11 +223,18 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
   const mailRow = rows.find((r) => r.id === 'agentmail');
   const ctxRow = rows.find((r) => r.id === 'context');
   const falRow = rows.find((r) => r.id === 'fal');
+  const pwRow = rows.find((r) => r.id === 'playwright');
   const ghRow = rows.find((r) => r.id === 'github');
   const sbxRow = rows.find((r) => r.id === 'sandbox');
   useEffect(() => {
     setSbxUrl(sbxRow?.url || '');
   }, [sbxRow?.url]);
+  useEffect(() => {
+    setPwExe(pwRow?.executablePath || '');
+  }, [pwRow?.executablePath]);
+  useEffect(() => {
+    setPwSession(pwRow?.sessionName || 'TecAdRiseBot');
+  }, [pwRow?.sessionName]);
   const extra = (id: string) =>
     id === 'zoho' ||
     id === 'treg' ||
@@ -229,6 +242,7 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
     id === 'context' ||
     id === 'github' ||
     id === 'fal' ||
+    id === 'playwright' ||
     id === 'sandbox';
   useEffect(() => {
     if (zohoRow?.dc) setZohoDc(zohoRow.dc);
@@ -296,7 +310,9 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
               ? 'Saving Context.dev key…'
               : id === 'fal'
                 ? 'Saving Fal.ai key…'
-                : id === 'sandbox'
+                : id === 'playwright'
+                  ? 'Starting Playwright Extension MCP server…'
+                  : id === 'sandbox'
                 ? 'Testing sandbox-mcp connection…'
                 : id === 'github'
                 ? 'Browser opened. Approve GitHub, then this page will update.'
@@ -317,7 +333,9 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
                 ? { apiKey: ctxKey }
                 : id === 'fal'
                   ? { apiKey: falKey }
-                  : id === 'sandbox'
+                  : id === 'playwright'
+                    ? { token: pwToken, executablePath: pwExe, sessionName: pwSession }
+                    : id === 'sandbox'
                   ? {
                       ...(sbxUrl.trim() ? { url: sbxUrl } : {}),
                       ...(sbxFp.trim() ? { fingerprint: sbxFp } : {}),
@@ -337,7 +355,9 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
                 ? 'Context.dev connected. All agents get scrape and search tools on the next turn.'
                 : id === 'fal'
                   ? 'Fal.ai connected. All agents get Fal run / TTS tools on the next turn. The host sends the key.'
-                  : id === 'sandbox'
+                  : id === 'playwright'
+                    ? `Playwright Extension connected${res.message ? ` (${res.message})` : ''}. All agents get browser extension tools on the next turn.`
+                    : id === 'sandbox'
                   ? `Sandbox MCP: ${res.message || 'connected'} Address and certificate saved.`
                   : id === 'github'
                   ? 'GitHub connected. All agents get repo tools on the next turn.'
@@ -371,6 +391,10 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
       if (res.ok && id === 'fal') {
         setFalKey('');
         setShowFal(false);
+      }
+      if (res.ok && id === 'playwright') {
+        setPwToken('');
+        setShowPwToken(false);
       }
       if (res.ok && id === 'github') {
         setGhClientId('');
@@ -487,6 +511,12 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
                     if (r.id === 'fal') {
                       setFalKey('');
                       setShowFal(false);
+                    }
+                    if (r.id === 'playwright') {
+                      setPwToken('');
+                      setShowPwToken(false);
+                      setPwExe('');
+                      setPwSession('TecAdRiseBot');
                     }
                     if (r.id === 'sandbox') {
                       setSbxUrl('');
@@ -1435,6 +1465,180 @@ function ConnectorsBody({ highlightId }: { highlightId?: string | null }) {
                             await window.tecapi.connectors.clearField('agentmail', 'apiKey');
                             setMailKey('');
                             setShowMail(false);
+                            await refresh();
+                          })()
+                        }
+                      >
+                        Clear
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {r.id === 'playwright' && open.playwright ? (
+            <div className="connector-fields">
+              <p className="hint">
+                Connects to your running browser via the Playwright MCP Bridge extension over a managed local HTTP MCP
+                server. Token stays in secrets.bin, not in API Keys or MCP JSON.
+              </p>
+              <table className="keys-table">
+                <tbody>
+                  <tr>
+                    <td className="keys-name">Extension token</td>
+                    <td>
+                      <input
+                        type={showPwToken ? 'text' : 'password'}
+                        value={pwToken}
+                        onChange={(e) => {
+                          setPwToken(e.target.value);
+                          setShowPwToken(true);
+                        }}
+                        autoComplete="off"
+                        placeholder={pwRow?.hasToken ? SECRET_MASK : 'Paste token from Playwright MCP Bridge extension'}
+                        spellCheck={false}
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={!pwRow?.hasToken && !pwToken}
+                        onClick={() =>
+                          void (async () => {
+                            if (showPwToken) {
+                              setShowPwToken(false);
+                              setPwToken('');
+                              return;
+                            }
+                            const v = await window.tecapi.connectors.reveal('playwright', 'token');
+                            if (!v.trim()) {
+                              setStatus('Nothing stored. Paste a new token.');
+                              return;
+                            }
+                            setPwToken(v);
+                            setShowPwToken(true);
+                          })()
+                        }
+                      >
+                        {showPwToken ? 'Hide' : 'Show'}
+                      </button>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={!pwToken.trim()}
+                        onClick={() =>
+                          void (async () => {
+                            const res = await window.tecapi.connectors.saveField('playwright', 'token', pwToken);
+                            setStatus(res.ok ? 'Saved.' : res.error || 'Save failed');
+                            if (!res.ok) return;
+                            setPwToken('');
+                            setShowPwToken(false);
+                            await refresh();
+                          })()
+                        }
+                      >
+                        Save
+                      </button>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() =>
+                          void (async () => {
+                            await window.tecapi.connectors.clearField('playwright', 'token');
+                            setPwToken('');
+                            setShowPwToken(false);
+                            await refresh();
+                          })()
+                        }
+                      >
+                        Clear
+                      </button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="keys-name">Browser path</td>
+                    <td colSpan={2}>
+                      <input
+                        type="text"
+                        value={pwExe}
+                        onChange={(e) => setPwExe(e.target.value)}
+                        autoComplete="off"
+                        placeholder="Optional, e.g. C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"
+                        spellCheck={false}
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() =>
+                          void (async () => {
+                            const res = await window.tecapi.connectors.saveField('playwright', 'executablePath', pwExe);
+                            setStatus(res.ok ? 'Saved.' : res.error || 'Save failed');
+                            if (res.ok) await refresh();
+                          })()
+                        }
+                      >
+                        Save
+                      </button>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() =>
+                          void (async () => {
+                            await window.tecapi.connectors.clearField('playwright', 'executablePath');
+                            setPwExe('');
+                            await refresh();
+                          })()
+                        }
+                      >
+                        Clear
+                      </button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="keys-name">Session name</td>
+                    <td colSpan={2}>
+                      <input
+                        type="text"
+                        value={pwSession}
+                        onChange={(e) => setPwSession(e.target.value)}
+                        autoComplete="off"
+                        placeholder="TecAdRiseBot"
+                        spellCheck={false}
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() =>
+                          void (async () => {
+                            const res = await window.tecapi.connectors.saveField('playwright', 'sessionName', pwSession);
+                            setStatus(res.ok ? 'Saved.' : res.error || 'Save failed');
+                            if (res.ok) await refresh();
+                          })()
+                        }
+                      >
+                        Save
+                      </button>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() =>
+                          void (async () => {
+                            await window.tecapi.connectors.clearField('playwright', 'sessionName');
+                            setPwSession('TecAdRiseBot');
                             await refresh();
                           })()
                         }

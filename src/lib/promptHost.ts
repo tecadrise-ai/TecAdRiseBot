@@ -34,7 +34,7 @@ export function buildHostSystemPrompt(input: HostPromptInput): string {
           : '- Workspace & code: `read`, `edit`, `delete`, `ls`, `glob`, `grep`, `shell`, `semSearch`, `readLints`, `applyAgentDiff`.\n') +
         '- Tasks & control: `updateTodos`, `readTodos`, `askQuestion`, `await`.\n' +
         '- Preference rule: use `webSearch` / `webFetch` before Playwright MCP or external search MCPs (use Playwright only for interactive JS, clicks, forms, or logged-in pages); use `generateImage` before Fal.ai for standard image generation (use Fal.ai only for specific Fal models, video, or specialized image edits).\n' +
-        '- Playwright MCP (`npx @playwright/mcp`) is attached only on turns that need interactive browser work (the user asked to click, fill a form, log in, or said “Playwright”). It is omitted from other turns so `npx` does not delay startup.';
+        '- Playwright Extension Connector (Settings → Connectors) attaches as an instant local HTTP MCP to the user’s running browser when connected. Do not launch a separate browser window when using Playwright Extension.';
 
   return [
     input.system.trim(),

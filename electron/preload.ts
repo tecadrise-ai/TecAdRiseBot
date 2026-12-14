@@ -207,6 +207,8 @@ const api = {
         hasUrl?: boolean;
         hasFingerprint?: boolean;
         hasAdminKey?: boolean;
+        executablePath?: string;
+        sessionName?: string;
       }>
     > => ipcRenderer.invoke('connectors:list'),
     connect: (id: string, opts?: Record<string, string>): Promise<{ ok: boolean; error?: string; message?: string }> =>
@@ -347,6 +349,7 @@ const api = {
     const allowed = [
       'chat:message',
       'chat:stream-start',
+      'chat:stream-status',
       'chat:stream-delta',
       'chat:stream-done',
       'chat:stream-error',

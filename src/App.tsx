@@ -50,6 +50,9 @@ export default function App() {
   const [agentSettingsOpen, setAgentSettingsOpen] = useState(false);
   const [liveTodos, setLiveTodos] = useState<TodoItem[]>([]);
   const [liveTodoMessageId, setLiveTodoMessageId] = useState<string | null>(null);
+  const [streamStatusByAgent, setStreamStatusByAgent] = useState<
+    Record<string, { messageId: string; phase: string; startedAt: number; phaseStartedAt: number }>
+  >({});
   const [wfRuns, setWfRuns] = useState<Record<string, WorkflowRunView>>({});
   const wfRequested = useRef(new Set<string>());
   const liveRuns = useRef(new Set<string>());
@@ -192,9 +195,19 @@ export default function App() {
         }
       }),
       window.tecapi.on('chat:stream-start', (payload) => {
-        const p = payload as { agentId: string; messageId: string; meta?: string | null };
+        const p = payload as { agentId: string; messageId: string; startedAt?: number; meta?: string | null };
+        const startedAt = typeof p.startedAt === 'number' && p.startedAt > 0 ? p.startedAt : Date.now();
         liveRuns.current.add(p.agentId);
         setRunningIds((prev) => new Set(prev).add(p.agentId));
+        setStreamStatusByAgent((prev) => ({
+          ...prev,
+          [p.agentId]: {
+            messageId: p.messageId,
+            phase: 'Starting…',
+            startedAt,
+            phaseStartedAt: startedAt,
+          },
+        }));
         if (p.agentId === selectedIdRef.current) {
           setLiveTodos([]);
           setLiveTodoMessageId(p.messageId);
@@ -215,6 +228,35 @@ export default function App() {
                 },
               ]
         );
+      }),
+      window.tecapi.on('chat:stream-status', (payload) => {
+        const p = payload as {
+          agentId: string;
+          messageId: string;
+          phase: string;
+          startedAt?: number;
+          phaseStartedAt?: number;
+        };
+        if (!p?.agentId || !p?.phase) return;
+        const now = Date.now();
+        setStreamStatusByAgent((prev) => {
+          const cur = prev[p.agentId];
+          const startedAt =
+            typeof p.startedAt === 'number' && p.startedAt > 0
+              ? p.startedAt
+              : cur?.messageId === p.messageId
+                ? cur.startedAt
+                : now;
+          return {
+            ...prev,
+            [p.agentId]: {
+              messageId: p.messageId,
+              phase: p.phase,
+              startedAt,
+              phaseStartedAt: typeof p.phaseStartedAt === 'number' && p.phaseStartedAt > 0 ? p.phaseStartedAt : now,
+            },
+          };
+        });
       }),
       window.tecapi.on('chat:stream-delta', (payload) => {
         const p = payload as { agentId: string; messageId: string; content: string; used?: string[] };
@@ -277,6 +319,12 @@ export default function App() {
           setStreamingId(null);
         }
         liveRuns.current.delete(p.agentId);
+        setStreamStatusByAgent((prev) => {
+          if (!(p.agentId in prev)) return prev;
+          const next = { ...prev };
+          delete next[p.agentId];
+          return next;
+        });
         setRunningIds((prev) => {
           const next = new Set(prev);
           next.delete(p.agentId);
@@ -458,6 +506,7 @@ export default function App() {
         agent={selected}
         messages={messages}
         streamingId={streamingId}
+        streamStatus={selectedId ? streamStatusByAgent[selectedId] ?? null : null}
         liveTodos={liveTodos}
         liveTodoMessageId={liveTodoMessageId}
         agentRunning={Boolean(selectedId && runningIds.has(selectedId))}

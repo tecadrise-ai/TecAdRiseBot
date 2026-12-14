@@ -1,7 +1,1 @@
-{
-  "playwright": {
-    "type": "stdio",
-    "command": "npx",
-    "args": ["-y", "@playwright/mcp@latest"]
-  }
-}
+{}

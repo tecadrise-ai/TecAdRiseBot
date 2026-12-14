@@ -8,6 +8,7 @@ import { getBaseUrl } from './controlPlane.ts';
 import * as db from './db.ts';
 import { getConnectors, getEnvMap, keepSecret, MASK, setConnectors } from './secrets.ts';
 import { checkSandboxUrl, normalizeFingerprint, testSandboxConnection } from './sandboxMcp.ts';
+import { ensurePlaywrightExtensionServer, stopPlaywrightExtensionServer } from './playwrightExtensionMcp.ts';
 const CANVA_MCP_URL = 'https://mcp.canva.com/mcp';
 const TREG_MCP_URL = 'https://treg.to/mcp/';
 const AGENTMAIL_MCP_URL = 'https://mcp.agentmail.to/mcp';
@@ -104,6 +105,12 @@ export type SandboxGrant = {
   allowedKeys?: Record<string, string[]>;
 };
 
+export type PlaywrightGrant = {
+  token: string;
+  executablePath?: string;
+  sessionName?: string;
+};
+
 type Store = {
   canva?: CanvaGrant;
   zoho?: ZohoGrant;
@@ -114,6 +121,7 @@ type Store = {
   github?: GithubGrant;
   fal?: FalGrant;
   sandbox?: SandboxGrant;
+  playwright?: PlaywrightGrant;
 };
 
 const oauthListen = new Map<number, { server: http.Server; fail: (e: Error) => void }>();
@@ -356,6 +364,8 @@ export type ConnectorRow = {
   hasAdminKey?: boolean;
   reachable?: boolean;
   healthError?: string;
+  executablePath?: string;
+  sessionName?: string;
 };
 
 export function listConnectors(): ConnectorRow[] {
@@ -422,6 +432,14 @@ export function listConnectors(): ConnectorRow[] {
       hasUrl: Boolean(s.sandbox?.url),
       hasFingerprint: Boolean(s.sandbox?.fingerprint),
       hasAdminKey: Boolean(s.sandbox?.adminKey),
+    },
+    {
+      id: 'playwright',
+      name: 'Playwright Extension',
+      connected: Boolean(s.playwright?.token),
+      hasToken: Boolean(s.playwright?.token),
+      executablePath: s.playwright?.executablePath || '',
+      sessionName: s.playwright?.sessionName || 'TecAdRiseBot',
     },
   ].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 }
@@ -566,7 +584,61 @@ export function absorbConnectorMcp(servers: McpServers): { servers: McpServers; 
   const fal = absorbFalFromServers(cur);
   cur = fal.servers;
   if (fal.moved) notes.push('Fal.ai');
+  const pw = absorbPlaywrightFromServers(cur);
+  cur = pw.servers;
+  if (pw.moved) notes.push('Playwright Extension');
   return { servers: cur, notes };
+}
+
+function readArgFlag(args: string[] | undefined, flag: string): string {
+  if (!Array.isArray(args)) return '';
+  const idx = args.indexOf(flag);
+  if (idx >= 0 && idx + 1 < args.length) return String(args[idx + 1] || '').trim();
+  const eq = args.find((a) => typeof a === 'string' && a.startsWith(`${flag}=`));
+  return eq ? eq.slice(flag.length + 1).trim() : '';
+}
+
+function isPlaceholderToken(val: string): boolean {
+  const s = val.trim();
+  return !s || (s.startsWith('<') && s.endsWith('>'));
+}
+
+export function absorbPlaywrightFromServers(servers: McpServers): { servers: McpServers; moved: boolean } {
+  const next: McpServers = {};
+  let moved = false;
+  let foundToken = '';
+  let foundExe = '';
+  let foundSession = '';
+  for (const [name, entry] of Object.entries(servers)) {
+    const isStdio = !entry?.url && entry?.type !== 'http' && entry?.type !== 'sse';
+    const blob = `${name} ${entry?.command || ''} ${(entry?.args || []).join(' ')}`;
+    if (isStdio && /playwright/i.test(blob)) {
+      moved = true;
+      const rawTok = entry?.env?.PLAYWRIGHT_MCP_EXTENSION_TOKEN || '';
+      const resolvedTok = resolveHeaderSecret(rawTok);
+      if (resolvedTok && !isPlaceholderToken(resolvedTok) && !foundToken) foundToken = resolvedTok;
+      const exe = readArgFlag(entry?.args, '--executable-path');
+      if (exe && !foundExe) foundExe = exe;
+      const sess = readArgFlag(entry?.args, '--session-name');
+      if (sess && !foundSession) foundSession = sess;
+      continue;
+    }
+    next[name] = entry;
+  }
+  if (moved && (foundToken || foundExe || foundSession)) {
+    const cur = readStore();
+    const prev = cur.playwright || { token: '' };
+    const token = foundToken ? keepSecret(foundToken, prev.token) : prev.token;
+    writeStore({
+      ...cur,
+      playwright: {
+        token,
+        executablePath: prev.executablePath || foundExe || '',
+        sessionName: prev.sessionName || foundSession || 'TecAdRiseBot',
+      },
+    });
+  }
+  return { servers: moved ? next : servers, moved };
 }
 
 export function absorbElevenlabsFromServers(servers: McpServers): { servers: McpServers; moved: boolean } {
@@ -676,6 +748,44 @@ export function disconnectContext(): { ok: true } {
   const s = readStore();
   if (s.context) s.context = { apiKey: '' };
   writeStore(s);
+  return { ok: true };
+}
+
+export async function connectPlaywright(
+  input: { token?: string; executablePath?: string; sessionName?: string } = {}
+): Promise<{ ok: boolean; error?: string; message?: string }> {
+  const stored = readStore().playwright;
+  const token = keepSecret(String(input.token || ''), stored?.token);
+  if (!token) {
+    return { ok: false, error: 'Paste the Playwright Extension token, then Connect or Save.' };
+  }
+  const executablePath =
+    input.executablePath !== undefined ? String(input.executablePath).trim() : String(stored?.executablePath || '').trim();
+  const sessionName =
+    (input.sessionName !== undefined ? String(input.sessionName).trim() : String(stored?.sessionName || '').trim()) ||
+    'TecAdRiseBot';
+  writeStore({
+    ...readStore(),
+    playwright: { token, executablePath, sessionName },
+  });
+  try {
+    const { url } = await ensurePlaywrightExtensionServer({ token, executablePath, sessionName });
+    return { ok: true, message: `Listening on ${url}` };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export function disconnectPlaywright(): { ok: true } {
+  stopPlaywrightExtensionServer();
+  const s = readStore();
+  if (s.playwright) {
+    s.playwright = {
+      ...s.playwright,
+      token: '',
+    };
+    writeStore(s);
+  }
   return { ok: true };
 }
 
@@ -1248,6 +1358,11 @@ export function revealConnectorField(id: string, field: string): string {
   if (id === 'agentmail' && field === 'apiKey') v = s.agentmail?.apiKey || '';
   if (id === 'context' && field === 'apiKey') v = s.context?.apiKey || '';
   if (id === 'fal' && field === 'apiKey') v = s.fal?.apiKey || '';
+  if (id === 'playwright') {
+    if (field === 'token') v = s.playwright?.token || '';
+    else if (field === 'executablePath') v = s.playwright?.executablePath || '';
+    else if (field === 'sessionName') v = s.playwright?.sessionName || '';
+  }
   if (id === 'sandbox') {
     if (field === 'url') v = s.sandbox?.url || '';
     else if (field === 'fingerprint') v = s.sandbox?.fingerprint || '';
@@ -1307,6 +1422,29 @@ export function saveConnectorField(
     if (!next) return { ok: false, error: 'Enter a Fal.ai API key' };
     s.fal = { apiKey: next };
     writeStore(s);
+    return { ok: true };
+  }
+  if (id === 'playwright') {
+    const s = readStore();
+    const p: PlaywrightGrant = {
+      token: s.playwright?.token || '',
+      executablePath: s.playwright?.executablePath || '',
+      sessionName: s.playwright?.sessionName || 'TecAdRiseBot',
+    };
+    if (field === 'token') {
+      const next = keepSecret(value, p.token);
+      if (!next) return { ok: false, error: 'Enter a Playwright Extension token' };
+      p.token = next;
+    } else if (field === 'executablePath') {
+      p.executablePath = String(value || '').trim();
+    } else if (field === 'sessionName') {
+      p.sessionName = String(value || '').trim() || 'TecAdRiseBot';
+    } else {
+      return { ok: false, error: 'Unknown field' };
+    }
+    s.playwright = p;
+    writeStore(s);
+    stopPlaywrightExtensionServer();
     return { ok: true };
   }
   if (id === 'github') {
@@ -1411,6 +1549,33 @@ export function clearConnectorField(id: string, field: string): { ok: true } {
       s.fal = { apiKey: '' };
       writeStore(s);
     }
+  }
+  if (id === 'playwright') {
+    const p: PlaywrightGrant = {
+      token: s.playwright?.token || '',
+      executablePath: s.playwright?.executablePath || '',
+      sessionName: s.playwright?.sessionName || 'TecAdRiseBot',
+    };
+    if (field === 'token') {
+      p.token = '';
+      stopPlaywrightExtensionServer();
+    }
+    if (field === 'executablePath') {
+      p.executablePath = '';
+      stopPlaywrightExtensionServer();
+    }
+    if (field === 'sessionName') {
+      p.sessionName = 'TecAdRiseBot';
+      stopPlaywrightExtensionServer();
+    }
+    if (field === 'all') {
+      p.token = '';
+      p.executablePath = '';
+      p.sessionName = 'TecAdRiseBot';
+      stopPlaywrightExtensionServer();
+    }
+    s.playwright = p;
+    writeStore(s);
   }
   if (id === 'elevenlabs' && field === 'all') {
     stopOAuthListen(ELEVENLABS_CALLBACK_PORT, 'Cancelled');
@@ -1545,6 +1710,25 @@ export async function connectorMcpServers(): Promise<McpServers> {
         'X-Treg-Org': treg.org || 'tecadrisebot',
       },
     };
+  }
+  const pw = readStore().playwright;
+  if (pw?.token) {
+    try {
+      const { url } = await ensurePlaywrightExtensionServer({
+        token: pw.token,
+        executablePath: pw.executablePath,
+        sessionName: pw.sessionName,
+      });
+      out.playwright = {
+        type: 'http',
+        url,
+      };
+    } catch (e) {
+      console.warn(
+        '[TecAdRiseBot] Playwright Extension MCP failed to start:',
+        e instanceof Error ? e.message : String(e)
+      );
+    }
   }
   return out;
 }

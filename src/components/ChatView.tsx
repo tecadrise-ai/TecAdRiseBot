@@ -26,10 +26,18 @@ export type PendingAttachment = {
   previewUrl?: string;
 };
 
+export type StreamStatus = {
+  messageId: string;
+  phase: string;
+  startedAt: number;
+  phaseStartedAt: number;
+};
+
 type Props = {
   agent: Agent | null;
   messages: ChatMessage[];
   streamingId: string | null;
+  streamStatus?: StreamStatus | null;
   liveTodos?: TodoItem[];
   liveTodoMessageId?: string | null;
   agentRunning?: boolean;
@@ -50,6 +58,48 @@ const TODO_MARK: Record<TodoStatus, string> = {
   completed: '[x]',
   cancelled: '[-]',
 };
+
+function formatElapsedFixed(ms: number): string {
+  const safe = Math.max(0, ms);
+  const tenths = Math.floor(safe / 100) % 10;
+  const totalSec = Math.floor(safe / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+}
+
+function LiveStatusBar({
+  status,
+  compact = false,
+}: {
+  status: StreamStatus | null;
+  compact?: boolean;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  const fallbackStartRef = useRef<number>(Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 100);
+    return () => window.clearInterval(id);
+  }, []);
+  const startedAt = status?.startedAt || fallbackStartRef.current;
+  const phaseStartedAt = status?.phaseStartedAt || startedAt;
+  const totalMs = Math.max(0, now - startedAt);
+  const stepMs = Math.max(0, now - phaseStartedAt);
+  const label = status?.phase || 'Thinking…';
+  return (
+    <div className={`live-status-bar${compact ? ' compact' : ''}`} aria-live="polite">
+      <span className="live-timer" title="Total elapsed (current step)">
+        {formatElapsedFixed(totalMs)} ({formatElapsedFixed(stepMs)})
+      </span>
+      <span className="thinking" aria-hidden="true">
+        <span className="thinking-dot" />
+        <span className="thinking-dot" />
+        <span className="thinking-dot" />
+      </span>
+      <span className="thinking-label">{label}</span>
+    </div>
+  );
+}
 
 function ThinkingSection({
   text,
@@ -551,6 +601,7 @@ export function ChatView({
   agent,
   messages,
   streamingId,
+  streamStatus = null,
   liveTodos = [],
   liveTodoMessageId = null,
   agentRunning = false,
@@ -1047,6 +1098,12 @@ export function ChatView({
                     {parts?.answer ? (
                       <MarkdownBody text={parts.answer} agentId={agent.id} userDataPath={userDataPath} />
                     ) : null}
+                    {streamingId === m.id ? (
+                      <LiveStatusBar
+                        status={streamStatus && streamStatus.messageId === m.id ? streamStatus : streamStatus}
+                        compact
+                      />
+                    ) : null}
                     {metaLine ? (
                       <div className="msg-time" title={metaLine}>
                         {metaLine}
@@ -1076,12 +1133,9 @@ export function ChatView({
           <div className="bubble-row assistant thinking-row" aria-live="polite">
             <div className="bubble assistant streaming">
               <div className="bubble-text">
-                <span className="thinking-label">Thinking</span>
-                <span className="thinking" aria-label="Thinking">
-                  <span className="thinking-dot" />
-                  <span className="thinking-dot" />
-                  <span className="thinking-dot" />
-                </span>
+                <LiveStatusBar
+                  status={streamStatus && streamStatus.messageId === streamingId ? streamStatus : streamStatus}
+                />
               </div>
             </div>
           </div>

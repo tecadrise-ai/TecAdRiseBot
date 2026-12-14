@@ -13,6 +13,7 @@ import {
   connectFal,
   connectElevenlabs,
   connectGithub,
+  connectPlaywright,
   connectSandbox,
   connectTreg,
   disconnectAgentmail,
@@ -21,6 +22,7 @@ import {
   disconnectFal,
   disconnectElevenlabs,
   disconnectGithub,
+  disconnectPlaywright,
   disconnectSandbox,
   disconnectTreg,
   disconnectZoho,
@@ -39,6 +41,7 @@ import {
   setZohoMailMcp,
 } from './connectors';
 import { sandboxAgents } from './sandboxAgent';
+import { stopPlaywrightExtensionServer } from './playwrightExtensionMcp';
 import { callSandboxTool, checkSandboxHealth } from './sandboxMcp';
 import { clearSandboxKeyPushed, configureSandboxProxy, isSandboxActive } from './sandboxProxy';
 import { connectZoho, zohoMailMcp } from './zohoMail';
@@ -329,6 +332,7 @@ function registerIpc() {
     if (String(id) === 'context') return connectContext(opts || {});
     if (String(id) === 'github') return connectGithub(opts || {});
     if (String(id) === 'fal') return connectFal(opts || {});
+    if (String(id) === 'playwright') return connectPlaywright(opts || {});
     if (String(id) === 'sandbox') {
       const res = await connectSandbox(opts || {});
       setSandboxHealth(res.ok, res.error);
@@ -345,6 +349,7 @@ function registerIpc() {
     if (String(id) === 'context') return disconnectContext();
     if (String(id) === 'github') return disconnectGithub();
     if (String(id) === 'fal') return disconnectFal();
+    if (String(id) === 'playwright') return disconnectPlaywright();
     if (String(id) === 'sandbox') {
       const res = disconnectSandbox();
       setSandboxHealth(false, 'Disconnected');
@@ -796,6 +801,11 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   quitting = true;
+  try {
+    stopPlaywrightExtensionServer();
+  } catch {
+    /* ignore */
+  }
   try {
     destroyAgentBrowser();
   } catch {

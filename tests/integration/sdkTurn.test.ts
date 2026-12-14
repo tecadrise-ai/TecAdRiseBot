@@ -320,6 +320,24 @@ test('HTTP/2 ENHANCE_YOUR_CALM becomes the friendly message and is not swallowed
   assert.match(assistantText(), /^Agent error:/);
 });
 
+test('HTTP/2 NGHTTP2_INTERNAL_ERROR becomes the friendly message and is not swallowed', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  fake.reset([
+    { result: errorResult('Error: [unknown] [internal] Stream closed with error code NGHTTP2_INTERNAL_ERROR') },
+    { result: errorResult('Error: [unknown] [internal] Stream closed with error code NGHTTP2_INTERNAL_ERROR') },
+  ]);
+  seedAgent();
+  const p = runAgentTurn({ agentId: 'a1', userText: 'hello', win: fakeWin, extras: extras() });
+  for (let i = 0; i < 30; i++) {
+    mock.timers.tick(2_000);
+    await Promise.resolve();
+  }
+  await p;
+  mock.timers.reset();
+  assert.match(assistantText(), /NGHTTP2_INTERNAL_ERROR/);
+  assert.match(assistantText(), /^Agent error:/);
+});
+
 test('policy block retries exactly once on a fresh handle and clears cursorAgentId', async () => {
   fake.reset([
     { result: errorResult("Request blocked by Anthropic's Usage Policy") },

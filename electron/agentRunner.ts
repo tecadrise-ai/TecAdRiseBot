@@ -185,6 +185,7 @@ export function cleanupLegacyControlPlaneFiles(): void {
 
 type CursorSdk = typeof import('@cursor/sdk');
 let cursorSdkLoader: (() => Promise<CursorSdk>) | null = null;
+let cursorHttp1Configured = false;
 
 export function setCursorSdkLoader(fn: (() => Promise<CursorSdk>) | null): void {
   cursorSdkLoader = fn;
@@ -192,7 +193,12 @@ export function setCursorSdkLoader(fn: (() => Promise<CursorSdk>) | null): void 
 
 async function loadCursorSdk(): Promise<CursorSdk> {
   if (cursorSdkLoader) return cursorSdkLoader();
-  return import('@cursor/sdk');
+  const sdk = await import('@cursor/sdk');
+  if (!cursorHttp1Configured && typeof sdk.Cursor?.configure === 'function') {
+    sdk.Cursor.configure({ local: { useHttp1ForAgent: true } });
+    cursorHttp1Configured = true;
+  }
+  return sdk;
 }
 
 function extractLastAssistantText(text: string): string {
@@ -455,7 +461,9 @@ function errorText(err: unknown): string {
 }
 
 function isHttp2CalmError(err: unknown): boolean {
-  return /NGHTTP2_ENHANCE_YOUR_CALM|ENHANCE_YOUR_CALM/i.test(errorText(err));
+  return /NGHTTP2_ENHANCE_YOUR_CALM|ENHANCE_YOUR_CALM|NGHTTP2_INTERNAL_ERROR|Stream closed with error code NGHTTP2/i.test(
+    errorText(err)
+  );
 }
 
 function isCursorStoreError(err: unknown): boolean {
@@ -471,10 +479,14 @@ function isSystemPromptUnsupported(err: unknown): boolean {
 }
 
 function friendlyAgentError(err: unknown): string {
-  if (isHttp2CalmError(err)) {
+  const t = errorText(err);
+  if (/ENHANCE_YOUR_CALM/i.test(t)) {
     return 'Cursor API closed this stream (HTTP/2 ENHANCE_YOUR_CALM). Too many agent calls at once. Stop other running agents, wait a few seconds, then send again.';
   }
-  const msg = errorText(err).trim();
+  if (/NGHTTP2_INTERNAL_ERROR|Stream closed with error code NGHTTP2/i.test(t)) {
+    return 'Cursor API closed this stream (HTTP/2 NGHTTP2_INTERNAL_ERROR). TecAdRiseBot uses HTTP/1.1 with retries; wait a few seconds and send again.';
+  }
+  const msg = t.trim();
   return msg || 'Agent run failed';
 }
 
@@ -617,7 +629,7 @@ function localAgentOpts(cwd: string, extraDirs: string[] = []) {
   return {
     cwd,
     dirs: [cwd, ...extraDirs.filter((d) => d && d !== cwd)],
-    enableAgentRetries: false,
+    enableAgentRetries: true,
     settingSources: [] as Array<'project' | 'user' | 'team' | 'mdm' | 'plugins' | 'all'>,
   };
 }

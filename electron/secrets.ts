@@ -112,6 +112,7 @@ function migrateInto(blob: SecretsBlob): { blob: SecretsBlob; dirty: boolean } {
     env: { ...(blob.env || {}) },
     connectors: { ...(blob.connectors || {}) },
     byokProviders: Array.isArray(blob.byokProviders) ? blob.byokProviders : [],
+    controlPlaneToken: blob.controlPlaneToken,
   };
   if (!next.cursorApiKey) {
     const old = readOldApiKey();
@@ -204,6 +205,7 @@ export function writeSecrets(patch: Partial<SecretsBlob>): SecretsBlob {
     env: patch.env !== undefined ? patch.env : { ...(cur.env || {}) },
     connectors: patch.connectors !== undefined ? patch.connectors : { ...(cur.connectors || {}) },
     byokProviders: patch.byokProviders !== undefined ? patch.byokProviders : [...(cur.byokProviders || [])],
+    controlPlaneToken: patch.controlPlaneToken !== undefined ? patch.controlPlaneToken : cur.controlPlaneToken,
   };
   persist(next);
   return next;

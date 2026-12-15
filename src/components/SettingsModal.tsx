@@ -2635,7 +2635,12 @@ function ControlPlaneMcpCard() {
                       return;
                     }
                     const res = await window.tecapi.controlPlane.revealToken();
-                    setToken(res.token || '');
+                    if (!res.token) {
+                      setNote('Nothing stored. Generate or rotate the token.');
+                      return;
+                    }
+                    setToken(res.token);
+                    setNote('');
                   })()
                 }
               >

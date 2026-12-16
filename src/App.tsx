@@ -6,6 +6,7 @@ import { AgentSettingsModal } from './components/AgentSettingsModal';
 import type { Agent, AppSettings, ChatMessage, WorkflowRunView } from './types';
 import type { TodoItem } from './lib/todos';
 import { emptyLayout, normalizeLayout, type SidebarLayout } from './lib/sidebarSections';
+import { keepLiveContent, mergeLiveMessages } from './lib/streamContent';
 import './styles/app.css';
 
 function mergeMeta(meta: string | null, patch: Record<string, unknown>): string {
@@ -78,10 +79,11 @@ export default function App() {
         window.tecapi.routines.list(),
       ]);
       const busySet = new Set(busy);
-      for (const id of [...liveRuns.current]) {
-        if (!busySet.has(id)) liveRuns.current.delete(id);
-      }
-      setRunningIds((prev) => (sameIdSet(prev, busySet) ? prev : busySet));
+      setRunningIds((prev) => {
+        const next = new Set(busySet);
+        for (const id of liveRuns.current) next.add(id);
+        return sameIdSet(prev, next) ? prev : next;
+      });
       const scheduled = new Set(routines.filter((r) => Number(r.enabled) !== 0).map((r) => r.agentId));
       setScheduledIds((prev) => (sameIdSet(prev, scheduled) ? prev : scheduled));
     } catch (e) {
@@ -110,8 +112,9 @@ export default function App() {
     try {
       const list = await window.tecapi.messages.list(agentId);
       if (gen !== loadGen.current || selectedIdRef.current !== agentId) return;
-      messagesCache.current.set(agentId, list);
-      setMessages(list);
+      const merged = mergeLiveMessages(list, messagesCache.current.get(agentId), liveRuns.current.has(agentId));
+      messagesCache.current.set(agentId, merged);
+      setMessages(merged);
     } catch (e) {
       console.error('loadMessages', e);
     }
@@ -265,7 +268,7 @@ export default function App() {
             m.id === p.messageId
               ? {
                   ...m,
-                  content: p.content,
+                  content: keepLiveContent(m.content, p.content),
                   meta: p.used ? mergeMeta(m.meta, { used: p.used }) : m.meta,
                 }
               : m

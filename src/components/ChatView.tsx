@@ -1109,7 +1109,7 @@ export function ChatView({
             m.id === liveTodoMessageId && liveTodos.length ? liveTodos : parseMessageTodos(m.meta);
           const wfRunId = wfRunIdOf.get(m.id);
           const wfRun = wfRunId ? workflowRuns[wfRunId] : undefined;
-          if (!m.content && !todos.length && !wfRun) return null;
+          if (!m.content && !todos.length && !wfRun && m.id !== streamingId) return null;
           const metaLine = m.role === 'assistant' ? assistantMetaLine(m) : '';
           const parts = m.role === 'assistant' ? unpackAssistantBody(m.content || '') : null;
           return (

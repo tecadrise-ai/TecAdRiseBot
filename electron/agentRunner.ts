@@ -1256,6 +1256,7 @@ async function runAgentTurnInner(opts: {
         const fire = () => {
           deltaEmitTimer = null;
           lastDeltaEmit = Date.now();
+          if (!assembled) return;
           emit('chat:stream-delta', {
             agentId: opts.agentId,
             messageId: assistantMessageId,
@@ -1365,7 +1366,7 @@ async function runAgentTurnInner(opts: {
             agentId: opts.agentId,
             messageId: assistantMessageId,
             delta: '',
-            content: assembled,
+            ...(assembled ? { content: assembled } : {}),
             used,
           });
         }
@@ -1378,12 +1379,14 @@ async function runAgentTurnInner(opts: {
           emitPhase('Processing tool result…');
           addImgs(imagesFromUnknown(update.toolCall ?? update));
           persistVisible();
-          emit('chat:stream-delta', {
-            agentId: opts.agentId,
-            messageId: assistantMessageId,
-            delta: '',
-            content: assembled,
-          });
+          if (assembled) {
+            emit('chat:stream-delta', {
+              agentId: opts.agentId,
+              messageId: assistantMessageId,
+              delta: '',
+              content: assembled,
+            });
+          }
         }
         if (update.type === 'turn-ended') {
           if (update.usage) usage = addUsage(usage, update.usage);
@@ -1448,7 +1451,7 @@ async function runAgentTurnInner(opts: {
                   agentId: opts.agentId,
                   messageId: assistantMessageId,
                   delta: '',
-                  content: assembled,
+                  ...(assembled ? { content: assembled } : {}),
                   used,
                 });
               }

@@ -6,6 +6,14 @@ Internal deploy steps stay on this machine in the gitignored `release/` folder. 
 
 ## [Unreleased]
 
+## [0.1.15] — 2026-12-16
+
+### Fixed
+
+- External Control Plane MCP Bearer token is actually stored in `secrets.bin` (Rotate, Reveal, and Cursor/Claude MCP auth all work)
+- Long agent turns no longer wipe thinking, answer, timestamp, and tool usage, leaving only the live timer until the turn finished
+- Only one live-status timer is shown per streaming turn (no stacked `Waiting for model response…` bubbles)
+
 ## [0.1.14] — 2026-12-14
 
 ### Added
@@ -155,7 +163,8 @@ Keys stay in `secrets.bin`.
 - Settings → Updates checks tecadrise.ai for a newer installer
 - Publish only when the git tag matches the exe
 
-[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.14...HEAD
+[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.15...HEAD
+[0.1.15]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.15
 [0.1.14]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.14
 [0.1.13]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.13
 [0.1.12]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.12

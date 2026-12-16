@@ -1155,15 +1155,7 @@ export function ChatView({
             </div>
           );
         })}
-        {streamingId &&
-        !messages.some(
-          (m) =>
-            m.id === streamingId &&
-            (m.content ||
-              (m.id === liveTodoMessageId && liveTodos.length) ||
-              parseMessageTodos(m.meta).length ||
-              Boolean(wfRunIdOf.get(m.id)))
-        ) ? (
+        {streamingId && !messages.some((m) => m.id === streamingId) ? (
           <div className="bubble-row assistant thinking-row" aria-live="polite">
             <div className="bubble assistant streaming">
               <div className="bubble-text">

@@ -25,6 +25,8 @@ type Props = {
   onCreate: () => void;
   onOpenSettings: () => void;
   onOpenConnectors: () => void;
+  onOpenUpdates: () => void;
+  updateAvailable: string | null;
   onOpenAgentSettings: (id: string) => void;
   onDeleteAgent: (id: string) => void;
   onRenameAgent: (id: string, name: string) => void;
@@ -53,6 +55,8 @@ export function Sidebar({
   onCreate,
   onOpenSettings,
   onOpenConnectors,
+  onOpenUpdates,
+  updateAvailable,
   onOpenAgentSettings,
   onDeleteAgent,
   onRenameAgent,
@@ -649,6 +653,19 @@ export function Sidebar({
               <path d="M12 16v5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
             </svg>
           </button>
+          {updateAvailable ? (
+            <button
+              type="button"
+              className="account-icon-btn account-update-btn"
+              title={`Version ${updateAvailable} is available`}
+              aria-label={`Update available: version ${updateAvailable}`}
+              onClick={onOpenUpdates}
+            >
+              <span className="account-update-bang" aria-hidden="true">
+                !
+              </span>
+            </button>
+          ) : null}
           <button
             type="button"
             className="account-icon-btn"

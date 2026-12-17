@@ -7,6 +7,7 @@ import type { Agent, AppSettings, ChatMessage, WorkflowRunView } from './types';
 import type { TodoItem } from './lib/todos';
 import { emptyLayout, normalizeLayout, type SidebarLayout } from './lib/sidebarSections';
 import { keepLiveContent, mergeLiveMessages } from './lib/streamContent';
+import { statusFor } from './lib/appUpdate';
 import './styles/app.css';
 
 function mergeMeta(meta: string | null, patch: Record<string, unknown>): string {
@@ -45,7 +46,8 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [sidebarLayout, setSidebarLayout] = useState<SidebarLayout>(() => emptyLayout());
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<'general' | 'connectors'>('general');
+  const [settingsTab, setSettingsTab] = useState<'general' | 'connectors' | 'updates'>('general');
+  const [updateAvailable, setUpdateAvailable] = useState<string | null>(null);
   const [highlightConnector, setHighlightConnector] = useState<string | null>(null);
   const [connectPrompt, setConnectPrompt] = useState<{ id: string; name: string } | null>(null);
   const [agentSettingsOpen, setAgentSettingsOpen] = useState(false);
@@ -148,6 +150,23 @@ export default function App() {
     }, 2000);
     return () => window.clearInterval(tick);
   }, [refreshAgents, refreshSettings, refreshLeds]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void window.tecapi.updates
+      .check()
+      .then((r) => {
+        if (cancelled) return;
+        const st = statusFor(r.localVersion || '', r.latest, !r.ok);
+        setUpdateAvailable(st === 'available' && r.latest?.version ? r.latest.version : null);
+      })
+      .catch(() => {
+        if (!cancelled) setUpdateAvailable(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!selectedId) {
@@ -455,6 +474,12 @@ export default function App() {
         onOpenConnectors={() => {
           setHighlightConnector(null);
           setSettingsTab('connectors');
+          setSettingsOpen(true);
+        }}
+        updateAvailable={updateAvailable}
+        onOpenUpdates={() => {
+          setHighlightConnector(null);
+          setSettingsTab('updates');
           setSettingsOpen(true);
         }}
         onOpenAgentSettings={(id) => {

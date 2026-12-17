@@ -2053,7 +2053,7 @@ function ByokBody() {
   );
 }
 
-function UpdatesBody({ localVersion }: { localVersion: string }) {
+function UpdatesBody({ localVersion, emphasize }: { localVersion: string; emphasize?: boolean }) {
   const [latest, setLatest] = useState<LatestRelease | null>(null);
   const [error, setError] = useState('');
   const [status, setStatus] = useState<UpdateStatus>('loading');
@@ -2096,10 +2096,10 @@ function UpdatesBody({ localVersion }: { localVersion: string }) {
             : 'Could not check for updates.';
 
   return (
-    <section>
+    <section id="settings-updates">
       <h2>Updates</h2>
       <p className="lede">TecAdRiseBot {localVersion || 'unknown'}</p>
-      <div className={`update-card update-${status}`}>
+      <div className={`update-card update-${status}${emphasize && status === 'available' ? ' update-emphasis' : ''}`}>
         <p className="update-headline">{headline}</p>
         {latest ? (
           <>
@@ -3179,7 +3179,9 @@ export function SettingsModal({ open, initialTab, highlightConnector, onClose, s
 
             {tab === 'usage' && <UsageBillingBody />}
 
-            {tab === 'updates' && <UpdatesBody localVersion={settings?.version ?? ''} />}
+            {tab === 'updates' && (
+              <UpdatesBody localVersion={settings?.version ?? ''} emphasize={initialTab === 'updates'} />
+            )}
           </div>
         </div>
       </div>

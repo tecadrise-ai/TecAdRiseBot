@@ -6,6 +6,21 @@ Internal deploy steps stay on this machine in the gitignored `release/` folder. 
 
 ## [Unreleased]
 
+## [0.1.16] — 2026-12-17
+
+### Added
+
+- Startup check against tecadrise.ai for a newer installer; a **!** next to Connectors in the sidebar opens **Settings → Updates** when a download is available
+
+### Fixed
+
+- Runner Control Plane tokens can no longer start owner-scoped turns
+- Generated-image and chat-image handling no longer read arbitrary local files or UNC/protocol-relative URLs
+- Canva, ElevenLabs, and Zoho OAuth, BYOK MCP/chat, GitHub, and Fal no longer follow unpinned redirects with secrets
+- Workflow file/command checks stay in the runner workspace; chat-image proxy blocks private/loopback hosts
+- Web pages in the agent Browser cannot navigate to `file:` URLs; GitHub `get_file` stays under `/contents/`; workflow traces redact owner/error/blocked reasons
+- `app:openPath` and workspace paths stay under app data
+
 ## [0.1.15] — 2026-12-16
 
 ### Fixed
@@ -163,7 +178,8 @@ Keys stay in `secrets.bin`.
 - Settings → Updates checks tecadrise.ai for a newer installer
 - Publish only when the git tag matches the exe
 
-[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.15...HEAD
+[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.16...HEAD
+[0.1.16]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.16
 [0.1.15]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.15
 [0.1.14]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.14
 [0.1.13]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.13

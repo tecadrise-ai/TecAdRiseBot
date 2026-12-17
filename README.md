@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6">
-  <img alt="Version 0.1.15" src="https://img.shields.io/badge/version-0.1.15-blue">
+  <img alt="Version 0.1.16" src="https://img.shields.io/badge/version-0.1.16-blue">
   <img alt="Electron + React + TypeScript" src="https://img.shields.io/badge/stack-Electron%20%7C%20React%20%7C%20TypeScript-informational">
 </p>
 
@@ -84,6 +84,7 @@ Everything runs locally: chats in a local database, keys in an encrypted store, 
 
 **Observability**
 - Live turn status (phase label plus `MM:SS.t [MM:SS.t]` total and step timers) from SDK/MCP startup through thinking, tools, and writing
+- Sidebar **!** when a newer installer is on tecadrise.ai (checked at startup); click opens **Settings → Updates**
 - Each agent's chat transcript remembers its scroll position when you switch bots
 - Chat bubble footer with Runner/Owner role, finish time and token usage
 - Local usage table (tokens per agent)
@@ -189,7 +190,7 @@ On first launch the app copies these into App data if they are missing:
 | `defaults/skills/memory-management/` and `defaults/skills/tecadrisebot/` | App data `skills/` | if that skill folder has no `SKILL.md` yet |
 | `defaults/mcp-servers.json` | Common MCP setting | only when that setting is empty |
 
-The Playwright Extension connector needs Node/`npx` on PATH and the Playwright MCP Bridge extension in Chrome or Brave. AgentMail may open a browser login on first use. Updates are checked against [latest.json](https://tecadrise.ai/downloads/tecadrisebot/latest.json) in **Settings → Updates**; the published installer, `latest.json` and the git tag are the same commit.
+The Playwright Extension connector needs Node/`npx` on PATH and the Playwright MCP Bridge extension in Chrome or Brave. AgentMail may open a browser login on first use. The app checks [latest.json](https://tecadrise.ai/downloads/tecadrisebot/latest.json) at startup and in **Settings → Updates**; the published installer, `latest.json` and the git tag are the same commit.
 
 ## Local HTTP API
 

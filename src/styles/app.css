@@ -436,6 +436,26 @@
   display: block;
   flex-shrink: 0;
 }
+.account-update-btn {
+  color: #b45309;
+}
+.account-update-btn:hover {
+  color: #92400e;
+  background: #fffbeb;
+}
+.account-update-bang {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  background: #f59e0b;
+}
 .account-meta {
   flex: 1;
   min-width: 0;
@@ -1124,6 +1144,10 @@
 .update-card.update-available {
   border-color: #f59e0b;
   background: #fffbeb;
+}
+.update-card.update-emphasis {
+  outline: 2px solid #f59e0b;
+  outline-offset: 1px;
 }
 .update-card.update-current {
   border-color: #99f6e4;

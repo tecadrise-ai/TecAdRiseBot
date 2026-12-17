@@ -1,0 +1,53 @@
+/** Agent in-app browser URL rules. file: is only for explicit address-bar / saved URLs, not web pages. */
+
+import { pathToFileURL } from 'node:url';
+
+const ALLOWED_PROTOCOLS = new Set(['http:', 'https:', 'file:']);
+
+export function normalizeBrowserUrl(raw: string): string | null {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  if (/^[a-zA-Z]:[\\/]/.test(s)) {
+    try {
+      return pathToFileURL(s).href;
+    } catch {
+      return null;
+    }
+  }
+  let candidate = s;
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(candidate)) {
+    if (/^(localhost|127\.0\.0\.1|\[::1\]|\d{1,3}(?:\.\d{1,3}){3})(:\d+)?(\/|$)/i.test(candidate)) {
+      candidate = `http://${candidate}`;
+    } else {
+      candidate = `https://${candidate}`;
+    }
+  }
+  try {
+    const u = new URL(candidate);
+    if (!ALLOWED_PROTOCOLS.has(u.protocol)) return null;
+    return u.href;
+  } catch {
+    return null;
+  }
+}
+
+export function isHttpFamilyUrl(url: string): boolean {
+  try {
+    const p = new URL(url).protocol;
+    return p === 'http:' || p === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/** Web-initiated navigation (window.open / in-page links). file: is refused from http(s) pages. */
+export function allowInPageNavigation(fromUrl: string, toUrl: string): string | null {
+  const safe = normalizeBrowserUrl(toUrl);
+  if (!safe) return null;
+  try {
+    if (new URL(safe).protocol === 'file:' && isHttpFamilyUrl(fromUrl)) return null;
+  } catch {
+    return null;
+  }
+  return safe;
+}

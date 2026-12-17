@@ -27,9 +27,14 @@ test('absolute path under userData becomes tecimg file url', () => {
   );
 });
 
-test('path outside userData is left alone', () => {
-  const src = 'C:\\Windows\\wallpaper.jpg';
-  assert.equal(rewriteChatImageSrc(src, opts), src);
+test('path outside userData is dropped', () => {
+  assert.equal(rewriteChatImageSrc('C:\\Windows\\wallpaper.jpg', opts), '');
+});
+
+test('UNC and protocol-relative image srcs are dropped', () => {
+  assert.equal(rewriteChatImageSrc('\\\\fileserver\\share\\shot.png', opts), '');
+  assert.equal(rewriteChatImageSrc('//fileserver/share/shot.png', opts), '');
+  assert.equal(rewriteChatImageSrc('file://fileserver/share/shot.png', opts), '');
 });
 
 test('markdown images rewrite, code fences do not', () => {
@@ -48,6 +53,6 @@ test('markdown images rewrite, code fences do not', () => {
   assert.ok(out.includes('```\n![no](https://example.com/x.png)\n```'));
 });
 
-test('dot-dot relative paths are not rewritten', () => {
-  assert.equal(rewriteChatImageSrc('../secret.png', opts), '../secret.png');
+test('dot-dot relative paths are dropped', () => {
+  assert.equal(rewriteChatImageSrc('../secret.png', opts), '');
 });

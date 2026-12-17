@@ -66,6 +66,7 @@ import {
 import { handleChatImages, registerChatImageScheme } from './chatImages';
 import { cheapDefaultConfig, shouldRecreateSdkAgent } from '../src/lib/modelOptions';
 import { openInDefaultBrowser as openAllowedExternal } from '../src/lib/openExternal';
+import { isPathInside, realpathOrResolve } from '../src/lib/safeFsPath';
 import { MAIN_WINDOW_WEB_PREFERENCES } from '../src/lib/windowPrefs';
 import { APP_USER_MODEL_ID, APP_DISPLAY_NAME, appIconPath, ensureWindowsToastIdentity } from './notify';
 import { fetchLatestRelease } from './appUpdate';
@@ -693,7 +694,14 @@ function registerIpc() {
     }
   );
 
-  ipcMain.handle('app:openPath', (_e, p: string) => shell.openPath(p));
+  ipcMain.handle('app:openPath', async (_e, p: string) => {
+    const raw = String(p || '').trim();
+    if (!raw) return '';
+    const root = realpathOrResolve(app.getPath('userData'));
+    const cand = realpathOrResolve(raw);
+    if (!isPathInside(root, cand)) return '';
+    return shell.openPath(cand);
+  });
   ipcMain.handle('app:readArchitecture', () => readArchitecture());  ipcMain.handle('app:openExternal', (_e, url: string) => {
     openInDefaultBrowser(String(url || ''));
     return { ok: true };

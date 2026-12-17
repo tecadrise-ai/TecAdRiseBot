@@ -1,6 +1,9 @@
 import { BrowserWindow, WebContentsView, shell } from 'electron';
-import { pathToFileURL } from 'node:url';
 import * as db from './db';
+import { allowInPageNavigation, normalizeBrowserUrl } from '../src/lib/agentBrowserUrl';
+import { isAllowedExternalUrl } from '../src/lib/openExternal';
+
+export { normalizeBrowserUrl } from '../src/lib/agentBrowserUrl';
 
 export type BrowserBounds = { x: number; y: number; width: number; height: number };
 
@@ -21,35 +24,11 @@ let visible = false;
 let activeAgentId: string | null = null;
 let lastUrl = '';
 let lastError = '';
+let explicitNavUrl = '';
 
-const ALLOWED_PROTOCOLS = new Set(['http:', 'https:', 'file:']);
-
-export function normalizeBrowserUrl(raw: string): string | null {
-  const s = String(raw || '').trim();
-  if (!s) return null;
-  // Windows drive path (e.g. C:\foo\index.html or C:/foo/index.html)
-  if (/^[a-zA-Z]:[\\/]/.test(s)) {
-    try {
-      return pathToFileURL(s).href;
-    } catch {
-      return null;
-    }
-  }
-  let candidate = s;
-  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(candidate)) {
-    if (/^(localhost|127\.0\.0\.1|\[::1\]|\d{1,3}(?:\.\d{1,3}){3})(:\d+)?(\/|$)/i.test(candidate)) {
-      candidate = `http://${candidate}`;
-    } else {
-      candidate = `https://${candidate}`;
-    }
-  }
-  try {
-    const u = new URL(candidate);
-    if (!ALLOWED_PROTOCOLS.has(u.protocol)) return null;
-    return u.href;
-  } catch {
-    return null;
-  }
+function loadExplicit(wc: Electron.WebContents, url: string): void {
+  explicitNavUrl = url;
+  void wc.loadURL(url).catch(() => {});
 }
 
 export function getAgentBrowserUrl(agentId: string): string {
@@ -110,17 +89,19 @@ function ensureView(win: BrowserWindow): WebContentsView {
   });
   const wc = v.webContents;
   wc.setWindowOpenHandler(({ url }) => {
-    const safe = normalizeBrowserUrl(url);
+    const from = wc.getURL() || lastUrl;
+    const safe = allowInPageNavigation(from, url);
     if (safe) void wc.loadURL(safe).catch(() => {});
     return { action: 'deny' };
   });
   wc.on('will-navigate', (event, url) => {
-    try {
-      const u = new URL(url);
-      if (!ALLOWED_PROTOCOLS.has(u.protocol)) event.preventDefault();
-    } catch {
-      event.preventDefault();
+    const dest = normalizeBrowserUrl(url);
+    if (explicitNavUrl && dest === explicitNavUrl) {
+      explicitNavUrl = '';
+      return;
     }
+    const from = wc.getURL() || lastUrl;
+    if (!allowInPageNavigation(from, url)) event.preventDefault();
   });
   const onNav = (_e: unknown, url: string) => {
     lastError = '';
@@ -193,7 +174,7 @@ export function openAgentBrowser(
       lastUrl = targetUrl;
       lastError = '';
       if (requested) saveAgentBrowserUrl(opts.agentId, targetUrl);
-      void v.webContents.loadURL(targetUrl).catch(() => {});
+      loadExplicit(v.webContents, targetUrl);
     }
   } else {
     // No URL yet for this agent — keep native view hidden so React empty-state shows cleanly
@@ -266,7 +247,7 @@ export function navigateAgentBrowser(
   }
   lastUrl = normalized;
   lastError = '';
-  void v.webContents.loadURL(normalized).catch(() => {});
+  loadExplicit(v.webContents, normalized);
   emitState(win);
   return { ok: true, state: currentState() };
 }
@@ -280,7 +261,7 @@ export function navAgentBrowser(action: 'back' | 'forward' | 'reload' | 'stop' |
     else if (action === 'stop') wc.stop();
     else if (action === 'openExternal') {
       const u = wc.getURL() || lastUrl;
-      if (u && normalizeBrowserUrl(u)) void shell.openExternal(u).catch(() => {});
+      if (u && isAllowedExternalUrl(u)) void shell.openExternal(u).catch(() => {});
     }
   }
   emitState(attachedWin);

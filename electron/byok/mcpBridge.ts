@@ -54,11 +54,21 @@ async function httpCall(
     ...(entry.headers || {}),
     ...traceHeaders(),
   };
-  const res = await fetch(url, {
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    throw new Error('MCP HTTP url is invalid');
+  }
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+    throw new Error('MCP HTTP url must be http(s)');
+  }
+  const res = await fetch(target.toString(), {
     method: 'POST',
     headers,
     body: JSON.stringify({ jsonrpc: '2.0', id, method, params: params || {} }),
     signal: AbortSignal.timeout(ms),
+    redirect: 'error',
   });
   const text = await res.text();
   if (!res.ok) throw new Error(`MCP HTTP ${res.status}: ${text.slice(0, 240)}`);

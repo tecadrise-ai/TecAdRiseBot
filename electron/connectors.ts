@@ -9,6 +9,9 @@ import * as db from './db.ts';
 import { getConnectors, getEnvMap, keepSecret, MASK, setConnectors } from './secrets.ts';
 import { checkSandboxUrl, normalizeFingerprint, testSandboxConnection } from './sandboxMcp.ts';
 import { ensurePlaywrightExtensionServer, stopPlaywrightExtensionServer } from './playwrightExtensionMcp.ts';
+import { isAllowedExternalUrl } from '../src/lib/openExternal.ts';
+import { pinHttpsUrl } from '../src/lib/pinnedHttps.ts';
+import { githubContentsApiPath } from '../src/lib/githubContents.ts';
 const CANVA_MCP_URL = 'https://mcp.canva.com/mcp';
 const TREG_MCP_URL = 'https://treg.to/mcp/';
 const AGENTMAIL_MCP_URL = 'https://mcp.agentmail.to/mcp';
@@ -30,6 +33,13 @@ const ELEVENLABS_SCOPES = [
 const GLOBAL_MCP_SETTING = 'mcp_servers_json';
 const CANVA_RESOURCE = 'https://mcp.canva.com';
 const AUTH_META = 'https://mcp.canva.com/.well-known/oauth-authorization-server';
+const CANVA_OAUTH_HOSTS = ['mcp.canva.com', 'www.canva.com', 'canva.com'] as const;
+const ELEVENLABS_OAUTH_HOSTS = [
+  'elevenlabs.io',
+  'www.elevenlabs.io',
+  'api.elevenlabs.io',
+  'api.us.elevenlabs.io',
+] as const;
 const CALLBACK_PORT = 18766;
 const GITHUB_CALLBACK_PORT = 18768;
 const GITHUB_SCOPES = 'repo read:user read:org';
@@ -173,18 +183,37 @@ async function readJson(res: Response): Promise<Record<string, unknown>> {
   }
 }
 
+async function fetchJsonNoRedirect(url: string): Promise<Record<string, unknown>> {
+  const res = await fetch(url, { redirect: 'error' });
+  return readJson(res);
+}
+
 async function authMeta(): Promise<{ authorization: string; token: string; register: string }> {
-  const res = await fetch(AUTH_META);
-  const j = await readJson(res);
-  const authorization = String(j.authorization_endpoint || 'https://mcp.canva.com/authorize');
-  const token = String(j.token_endpoint || 'https://mcp.canva.com/token');
-  const register = String(j.registration_endpoint || 'https://mcp.canva.com/register');
-  return { authorization, token, register };
+  let j: Record<string, unknown> = {};
+  try {
+    j = await fetchJsonNoRedirect(AUTH_META);
+  } catch {
+    j = {};
+  }
+  return {
+    authorization: pinHttpsUrl(
+      String(j.authorization_endpoint || ''),
+      CANVA_OAUTH_HOSTS,
+      'https://mcp.canva.com/authorize'
+    ),
+    token: pinHttpsUrl(String(j.token_endpoint || ''), CANVA_OAUTH_HOSTS, 'https://mcp.canva.com/token'),
+    register: pinHttpsUrl(
+      String(j.registration_endpoint || ''),
+      CANVA_OAUTH_HOSTS,
+      'https://mcp.canva.com/register'
+    ),
+  };
 }
 
 async function registerClient(registerUrl: string, redirectUri: string): Promise<string> {
   const res = await fetch(registerUrl, {
     method: 'POST',
+    redirect: 'error',
     headers: { 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({
       client_name: 'TecAdRiseBot',
@@ -206,6 +235,7 @@ async function registerClient(registerUrl: string, redirectUri: string): Promise
 function formPost(url: string, body: Record<string, string>): Promise<Response> {
   return fetch(url, {
     method: 'POST',
+    redirect: 'error',
     headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
     body: new URLSearchParams(body).toString(),
   });
@@ -448,6 +478,9 @@ export async function connectCanva(): Promise<{ ok: boolean; error?: string }> {
   return runConnect(async () => {
     const redirectUri = `http://127.0.0.1:${CALLBACK_PORT}/callback`;
     const meta = await authMeta();
+    if (!meta.authorization || !meta.token || !meta.register) {
+      throw new Error('Canva OAuth metadata is not pinned to mcp.canva.com / canva.com');
+    }
     const clientId = await registerClient(meta.register, redirectUri);
     const { verifier, challenge } = pkce();
     const state = b64url(crypto.randomBytes(16));
@@ -461,7 +494,9 @@ export async function connectCanva(): Promise<{ ok: boolean; error?: string }> {
     auth.searchParams.set('state', state);
     auth.searchParams.set('scope', SCOPES);
     auth.searchParams.set('resource', CANVA_RESOURCE);
-    await shell.openExternal(auth.toString());
+    const authUrl = pinHttpsUrl(auth.toString(), CANVA_OAUTH_HOSTS, '');
+    if (!authUrl || !isAllowedExternalUrl(authUrl)) throw new Error('Canva authorization URL is not pinned');
+    await shell.openExternal(authUrl);
     const code = await pending.code;
     const grant = await exchangeCode({
       tokenEndpoint: meta.token,
@@ -790,11 +825,23 @@ export function disconnectPlaywright(): { ok: true } {
 }
 
 async function elevenlabsAuthMeta(): Promise<{ authorization: string; token: string }> {
-  const res = await fetch(ELEVENLABS_AS_META);
-  const j = await readJson(res);
+  let j: Record<string, unknown> = {};
+  try {
+    j = await fetchJsonNoRedirect(ELEVENLABS_AS_META);
+  } catch {
+    j = {};
+  }
   return {
-    authorization: String(j.authorization_endpoint || 'https://elevenlabs.io/app/oauth/authorize'),
-    token: String(j.token_endpoint || 'https://api.us.elevenlabs.io/v1/oauth/token'),
+    authorization: pinHttpsUrl(
+      String(j.authorization_endpoint || ''),
+      ELEVENLABS_OAUTH_HOSTS,
+      'https://elevenlabs.io/app/oauth/authorize'
+    ),
+    token: pinHttpsUrl(
+      String(j.token_endpoint || ''),
+      ELEVENLABS_OAUTH_HOSTS,
+      'https://api.us.elevenlabs.io/v1/oauth/token'
+    ),
   };
 }
 
@@ -854,6 +901,9 @@ export async function connectElevenlabs(): Promise<{ ok: boolean; error?: string
   return runConnect(async () => {
     const redirectUri = `http://127.0.0.1:${ELEVENLABS_CALLBACK_PORT}/callback`;
     const meta = await elevenlabsAuthMeta();
+    if (!meta.authorization || !meta.token) {
+      throw new Error('ElevenLabs OAuth metadata is not pinned to elevenlabs.io');
+    }
     const { verifier, challenge } = pkce();
     const state = b64url(crypto.randomBytes(16));
     const pending = await waitForCode(ELEVENLABS_CALLBACK_PORT, state, 'ElevenLabs');
@@ -866,7 +916,9 @@ export async function connectElevenlabs(): Promise<{ ok: boolean; error?: string
     auth.searchParams.set('state', state);
     auth.searchParams.set('scope', ELEVENLABS_SCOPES);
     auth.searchParams.set('resource', ELEVENLABS_MCP_URL);
-    await shell.openExternal(auth.toString());
+    const authUrl = pinHttpsUrl(auth.toString(), ELEVENLABS_OAUTH_HOSTS, '');
+    if (!authUrl || !isAllowedExternalUrl(authUrl)) throw new Error('ElevenLabs authorization URL is not pinned');
+    await shell.openExternal(authUrl);
     const code = await pending.code;
     const grant = await exchangeElevenlabs({
       tokenEndpoint: meta.token,
@@ -903,11 +955,21 @@ export async function githubRest(pathname: string, query?: Record<string, string
   const token = githubAccess(readStore().github);
   if (!token) return { error: 'GitHub is not connected. Connect it in Settings → Connectors.' };
   const path = pathname.startsWith('/') ? pathname : `/${pathname}`;
-  const url = new URL(`https://api.github.com${path}`);
+  if (path.includes('://') || path.includes('\\') || path.split('/').includes('..')) {
+    return { error: 'Invalid GitHub path' };
+  }
+  let url: URL;
+  try {
+    url = new URL(`https://api.github.com${path}`);
+  } catch {
+    return { error: 'Invalid GitHub path' };
+  }
+  if (url.hostname !== 'api.github.com' || url.protocol !== 'https:') return { error: 'Invalid GitHub path' };
   for (const [k, v] of Object.entries(query || {})) {
     if (v) url.searchParams.set(k, v);
   }
   const res = await fetch(url.toString(), {
+    redirect: 'error',
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
@@ -983,10 +1045,11 @@ function githubMcpTools() {
         { owner: STR('Repo owner'), repo: STR('Repo name'), path: STR('File path') },
         ['owner', 'repo', 'path']
       ),
-      run: (args: Record<string, unknown>) =>
-        githubRest(
-          `/repos/${encodeURIComponent(String(args.owner || ''))}/${encodeURIComponent(String(args.repo || ''))}/contents/${String(args.path || '').replace(/^\/+/, '')}`
-        ),
+      run: (args: Record<string, unknown>) => {
+        const p = githubContentsApiPath(String(args.owner || ''), String(args.repo || ''), String(args.path || ''));
+        if (!p) return { error: 'Invalid GitHub file path' };
+        return githubRest(p);
+      },
     },
   ];
 }
@@ -1042,8 +1105,21 @@ async function falHttp(
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const wait = Math.max(0, Math.min(Number(waitSec) || 0, 120));
   if (wait) headers.Prefer = `wait=${wait}`;
-  const res = await fetch(url, {
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    return { error: 'Invalid Fal URL' };
+  }
+  if (
+    target.protocol !== 'https:' ||
+    (target.hostname !== 'fal.run' && target.hostname !== 'queue.fal.run')
+  ) {
+    return { error: 'Fal URL is not pinned to fal.run' };
+  }
+  const res = await fetch(target.toString(), {
     method,
+    redirect: 'error',
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(wait ? wait * 1000 + 15_000 : 60_000),

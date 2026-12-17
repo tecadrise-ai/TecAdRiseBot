@@ -1,6 +1,9 @@
+import { isPinnedHttpsUrl } from './pinnedHttps.ts';
+
 export const LATEST_JSON_URL = 'https://tecadrise.ai/downloads/tecadrisebot/latest.json';
 export const PRODUCT_PAGE_URL = 'https://tecadrise.ai/products/tecadrisebot';
 export const GITHUB_REPO_URL = 'https://github.com/tecadrise-ai/TecAdRiseBot';
+export const SETUP_URL_HOSTS = ['tecadrise.ai', 'www.tecadrise.ai'] as const;
 
 export type LatestRelease = {
   name: string;
@@ -24,7 +27,7 @@ export function parseLatestRelease(raw: unknown): LatestRelease | null {
   const gitRepo = String(o.gitRepo || o.git_repo || GITHUB_REPO_URL).trim() || GITHUB_REPO_URL;
   const name = String(o.name || 'TecAdRiseBot').trim() || 'TecAdRiseBot';
   const releasedAt = String(o.releasedAt || o.released_at || '').trim();
-  if (!/^\d+\.\d+\.\d+/.test(version) || !/^https:\/\//i.test(setupUrl)) return null;
+  if (!/^\d+\.\d+\.\d+/.test(version) || !isPinnedHttpsUrl(setupUrl, SETUP_URL_HOSTS)) return null;
   if (sha256 && !/^[a-f0-9]{64}$/.test(sha256)) return null;
   return { name, version, gitTag, gitCommit, gitRepo, setupUrl, sha256, releasedAt };
 }

@@ -13,6 +13,7 @@ import {
   resolveBundledDefaultsDir,
   seedBundledSkills as seedSkillFolders,
 } from '../src/lib/seedSkills';
+import { normalizeAgentId } from '../src/lib/safeFsPath';
 
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
@@ -1020,18 +1021,20 @@ export function formatSkillsCatalog(): string {
 }
 
 export function agentWorkspaceDataPath(agentId: string, userDataPath?: string): string {
-  const dir = path.join(ensureWorkspacesDir(userDataPath), agentId);
+  const id = normalizeAgentId(agentId) || '__invalid__';
+  const dir = path.join(ensureWorkspacesDir(userDataPath), id);
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
 
 export function agentWorkspacePath(agentId: string, userDataPath?: string): string {
   const dir = agentWorkspaceDataPath(agentId, userDataPath);
+  const id = normalizeAgentId(agentId) || '__invalid__';
   const base = userDataPath ?? app.getPath('userData');
   const shortRoot = path.join(base, 'w');
   try {
     fs.mkdirSync(shortRoot, { recursive: true });
-    const short = path.join(shortRoot, agentId);
+    const short = path.join(shortRoot, id);
     if (!fs.existsSync(short)) {
       fs.symlinkSync(dir, short, 'junction');
     }

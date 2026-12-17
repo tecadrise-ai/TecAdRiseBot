@@ -27,6 +27,7 @@ import {
   type McpTool,
 } from '../src/lib/workflow/mcpProtocol.ts';
 import type { McpServers } from '../src/lib/mcpConfig.ts';
+import { parseAgentTarget } from '../src/lib/agentTarget.ts';
 
 export const CONTROL_PLANE_MCP_NAME = 'tecadrise';
 
@@ -581,12 +582,14 @@ function soulTools(boundAgentId?: string): McpTool[] {
 
 // ------------------------------------------------ Peers tools
 
-function peerTools(boundAgentId?: string): McpTool[] {
+function peerTools(boundAgentId?: string, opts?: { allowOwnerTargets?: boolean }): McpTool[] {
+  const allowOwnerTargets = opts?.allowOwnerTargets !== false;
   return [
     {
       name: 'list_peers',
-      description:
-        'List agents you can message. Address any peer as "<name>", "<name>:runner", or "<name>:owner" (case-insensitive).',
+      description: allowOwnerTargets
+        ? 'List agents you can message. Address any peer as "<name>", "<name>:runner", or "<name>:owner" (case-insensitive).'
+        : 'List agents you can message. Address a peer as "<name>" or "<name>:runner". Runner scope cannot message :owner.',
       inputSchema: S({}),
       run: () => ({
         peers: db
@@ -595,7 +598,9 @@ function peerTools(boundAgentId?: string): McpTool[] {
           .map((a) => ({
             id: a.id,
             name: a.name,
-            addresses: [a.name, `${a.name}:runner`, `${a.name}:owner`],
+            addresses: allowOwnerTargets
+              ? [a.name, `${a.name}:runner`, `${a.name}:owner`]
+              : [a.name, `${a.name}:runner`],
             model: a.model,
             busy: bridge.isAgentBusy(a.id),
           })),
@@ -603,12 +608,15 @@ function peerTools(boundAgentId?: string): McpTool[] {
     },
     {
       name: 'message_agent',
-      description:
-        'Send a message to a peer agent and wait for their reply. Supports agent:role addressing such as "videoBot:owner", "videobot:runner", or an agent id.',
+      description: allowOwnerTargets
+        ? 'Send a message to a peer agent and wait for their reply. Supports agent:role addressing such as "videoBot:owner", "videobot:runner", or an agent id.'
+        : 'Send a message to a peer agent and wait for their reply. Address as "<name>" or "<name>:runner". Cannot start owner turns.',
       inputSchema: S(
         {
           ...(boundAgentId ? {} : { from: STR('Sender agent name or id') }),
-          to: STR('Target agent name or id, optionally with :runner or :owner (e.g. "videoBot:owner")'),
+          to: allowOwnerTargets
+            ? STR('Target agent name or id, optionally with :runner or :owner (e.g. "videoBot:owner")')
+            : STR('Target agent name or id, optionally with :runner'),
           text: STR('Message to send'),
         },
         boundAgentId ? ['to', 'text'] : ['from', 'to', 'text']
@@ -618,6 +626,15 @@ function peerTools(boundAgentId?: string): McpTool[] {
         const to = String(args.to || '').trim();
         const text = String(args.text || '').trim();
         if (!to || !text) return { error: 'to and text are required' };
+        if (!allowOwnerTargets) {
+          try {
+            if (parseAgentTarget(to).role === 'owner') {
+              return { ok: false, error: 'Runner scope cannot message :owner targets' };
+            }
+          } catch (e) {
+            return { ok: false, error: e instanceof Error ? e.message : String(e) };
+          }
+        }
         return cp.sendInterbot(fromId, to, text);
       },
     },
@@ -848,7 +865,7 @@ export function toolsForIdentity(id: AuthIdentity): { tools: McpTool[]; instruct
     const tools: McpTool[] = [
       agentSelfTool(id.agentId),
       ...soulTools(id.agentId).filter((t) => t.name === 'soul_get'),
-      ...peerTools(id.agentId),
+      ...peerTools(id.agentId, { allowOwnerTargets: false }),
       ...routineTools(id.agentId).filter((t) => t.name === 'routine_list'),
       ...getOwnerTools(id.agentId).filter((t) => RUNNER_READ_WORKFLOW_TOOLS.has(t.name)),
       ...memoryAndSkillTools(id),

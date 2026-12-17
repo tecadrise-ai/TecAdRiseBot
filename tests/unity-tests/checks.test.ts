@@ -35,8 +35,29 @@ test('shell characters in outputs are refused in command checks', async () => {
   const [r] = await runChecks([{ type: 'command', run: 'echo {{output.x}}' }], { x: 'hi & exit 0' }, workspace());
   assert.equal(r.ok, false);
   assert.match(r.detail, /shell characters/);
+  const [space] = await runChecks([{ type: 'command', run: 'echo {{output.x}}' }], { x: 'hello world' }, workspace());
+  assert.equal(space.ok, false);
+  const [hash] = await runChecks([{ type: 'command', run: 'echo {{output.x}}' }], { x: 'ok#ignore' }, workspace());
+  assert.equal(hash.ok, false);
   const [ok] = await runChecks([{ type: 'command', run: 'echo {{output.x}}' }], { x: 'hello' }, workspace());
   assert.equal(ok.ok, true);
+});
+
+test('file checks stay inside the runner workspace', async () => {
+  const ws = workspace();
+  const outside = path.join(os.tmpdir(), `wf-out-${Date.now()}.txt`);
+  fs.writeFileSync(outside, 'secret-outside', 'utf8');
+  try {
+    const [abs] = await runChecks([{ type: 'file_exists', path: outside }], {}, ws);
+    assert.equal(abs.ok, false);
+    assert.match(abs.detail, /workspace/);
+    const [up] = await runChecks([{ type: 'file_contains', path: `..${path.sep}${path.basename(outside)}`, pattern: 'secret' }], {}, ws);
+    assert.equal(up.ok, false);
+    const [inside] = await runChecks([{ type: 'file_exists', path: 'a.txt' }], {}, ws);
+    assert.equal(inside.ok, true);
+  } finally {
+    fs.rmSync(outside, { force: true });
+  }
 });
 
 test('command timeout fails the check', async () => {

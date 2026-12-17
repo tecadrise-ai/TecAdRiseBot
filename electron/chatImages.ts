@@ -1,7 +1,9 @@
 import { app, net, protocol } from 'electron';
+import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isPrivateOrLocalIp, isPublicHttpUrl } from '../src/lib/privateNet';
 
 /**
  * Chat images live as files under userData and are shown through this scheme.
@@ -43,40 +45,74 @@ export function handleChatImages(): void {
   });
 }
 
+async function assertPublicHttpUrl(raw: string): Promise<URL | null> {
+  if (!isPublicHttpUrl(raw)) return null;
+  const target = new URL(raw);
+  try {
+    const addrs = await dns.lookup(target.hostname, { all: true });
+    if (!addrs.length || addrs.some((a) => isPrivateOrLocalIp(a.address))) return null;
+  } catch {
+    return null;
+  }
+  return target;
+}
+
+async function readLimited(res: Response, maxBytes: number): Promise<Buffer | null> {
+  const body = res.body;
+  if (!body) {
+    const buf = Buffer.from(await res.arrayBuffer());
+    return buf.length > maxBytes ? null : buf;
+  }
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value?.length) continue;
+    n += value.length;
+    if (n > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c)));
+}
+
 async function proxyRemoteImage(raw: string): Promise<Response> {
-  let target: URL;
-  try {
-    target = new URL(raw);
-  } catch {
-    return new Response('Bad url', { status: 400 });
+  const first = await assertPublicHttpUrl(raw);
+  if (!first) return new Response('Forbidden', { status: 403 });
+  let current = first;
+  let res: Response | null = null;
+  for (let hop = 0; hop < 5; hop++) {
+    const allowed = await assertPublicHttpUrl(current.toString());
+    if (!allowed) return new Response('Forbidden', { status: 403 });
+    res = await fetch(allowed.toString(), {
+      method: 'GET',
+      redirect: 'manual',
+      headers: {
+        Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+        Referer: `${allowed.origin}/`,
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      },
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get('location');
+      if (!loc) return new Response('Bad redirect', { status: 400 });
+      current = new URL(loc, allowed);
+      continue;
+    }
+    break;
   }
-  if (target.protocol !== 'http:' && target.protocol !== 'https:') {
-    return new Response('Forbidden', { status: 403 });
-  }
-  const res = await net.fetch(target.toString(), {
-    bypassCustomProtocolHandlers: true,
-    headers: {
-      Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
-      Referer: `${target.origin}/`,
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-    },
-  });
-  let final: URL;
-  try {
-    final = new URL(res.url || target.toString());
-  } catch {
-    return new Response('Bad redirect', { status: 400 });
-  }
-  if (final.protocol !== 'http:' && final.protocol !== 'https:') {
-    return new Response('Forbidden', { status: 403 });
-  }
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length > MAX_PROXY_BYTES) return new Response('Too large', { status: 413 });
+  if (!res || res.status >= 300) return new Response('Forbidden', { status: 403 });
+  const buf = await readLimited(res, MAX_PROXY_BYTES);
+  if (!buf) return new Response('Too large', { status: 413 });
   const headerType = res.headers.get('content-type') || '';
   const sniff = sniffImage(buf);
   if (!sniff && !/^image\//i.test(headerType)) return new Response('Not an image', { status: 415 });
-  return new Response(buf, {
+  return new Response(new Uint8Array(buf), {
     status: 200,
     headers: {
       'Content-Type': sniff || headerType.split(';')[0],

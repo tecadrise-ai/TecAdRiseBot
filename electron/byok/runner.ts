@@ -354,9 +354,7 @@ export async function runByokCompletion(opts: {
             body: JSON.stringify(body),
             signal: linkAbort(ac.signal, AbortSignal.timeout(FETCH_MS)),
           };
-          res = stream
-            ? await fetch(`${base}/chat/completions`, { method: 'POST', ...init })
-            : await byokPost(`${base}/chat/completions`, init);
+          res = await byokPost(`${base}/chat/completions`, init);
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           if (/abort/i.test(msg)) {

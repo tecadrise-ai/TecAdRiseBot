@@ -3,11 +3,12 @@ import path from 'node:path';
 import { exec, execFile } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
 import type { CheckDef, CheckResult } from '../../src/lib/workflow/types.ts';
+import { isPathInside, realpathOrResolve } from '../../src/lib/safeFsPath.ts';
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const REGEX_TIMEOUT_MS = 2000;
 /** Characters that would let a runner output change the meaning of a check command. */
-const SHELL_UNSAFE = /[&|<>^"'`$%!;\r\n()]/;
+const SHELL_UNSAFE = /[&|<>^"'`$%!;#*?~{}[\]\\\r\n\t\u2028\u2029() ]/;
 
 type Filler = (value: string) => string;
 
@@ -26,8 +27,25 @@ function short(v: string, max = 200): string {
   return v.length > max ? `${v.slice(0, max)}...` : v;
 }
 
-function resolvePath(p: string, workspace: string): string {
-  return path.isAbsolute(p) ? p : path.join(workspace, p);
+function quoteShellArg(v: string): string {
+  const s = String(v);
+  if (process.platform === 'win32') return `"${s.replace(/"/g, '""')}"`;
+  return `'${s.replace(/'/g, `'\\''`)}'`;
+}
+
+function resolveInWorkspace(p: string, workspace: string): string | null {
+  const raw = String(p || '').trim();
+  if (!raw) return null;
+  if (path.isAbsolute(raw) || /^[a-zA-Z]:/.test(raw) || raw.startsWith('//') || raw.startsWith('\\\\')) return null;
+  const root = realpathOrResolve(workspace);
+  const abs = path.resolve(root, raw);
+  if (!isPathInside(root, abs)) return null;
+  try {
+    if (fs.existsSync(abs) && !isPathInside(root, fs.realpathSync(abs))) return null;
+  } catch {
+    return null;
+  }
+  return abs;
 }
 
 const REGEX_WORKER = `
@@ -106,12 +124,14 @@ function runCommand(cmd: string, cwd: string, timeoutS: number): Promise<CheckRe
 
 async function runOne(c: CheckDef, outputs: Record<string, string>, workspace: string): Promise<CheckResult> {
   if (c.type === 'file_exists') {
-    const p = resolvePath(fill(c.path, outputs, workspace), workspace);
+    const p = resolveInWorkspace(fill(c.path, outputs, workspace), workspace);
+    if (!p) return { type: c.type, ok: false, detail: 'path must stay in the runner workspace' };
     const ok = fs.existsSync(p);
     return { type: c.type, ok, detail: ok ? `${p} exists` : `${p} does not exist` };
   }
   if (c.type === 'file_contains') {
-    const p = resolvePath(fill(c.path, outputs, workspace), workspace);
+    const p = resolveInWorkspace(fill(c.path, outputs, workspace), workspace);
+    if (!p) return { type: c.type, ok: false, detail: 'path must stay in the runner workspace' };
     if (!fs.existsSync(p)) return { type: c.type, ok: false, detail: `${p} does not exist` };
     const size = fs.statSync(p).size;
     if (size > MAX_FILE_BYTES) return { type: c.type, ok: false, detail: `${p} is larger than 5 MB` };
@@ -139,7 +159,7 @@ async function runOne(c: CheckDef, outputs: Record<string, string>, workspace: s
       detail: `output ${unsafe[0]} contains shell characters and cannot be used in a command check. Report a plain value.`,
     };
   }
-  return runCommand(fill(c.run, outputs, workspace), workspace, c.timeout_s ?? 60);
+  return runCommand(fill(c.run, outputs, workspace, quoteShellArg), workspace, c.timeout_s ?? 60);
 }
 
 /** Run every hard check of a step. Never throws: a broken check is a failed check. */

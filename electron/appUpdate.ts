@@ -11,9 +11,18 @@ export async function fetchLatestRelease(localVersion: string): Promise<UpdateCh
   try {
     const res = await fetch(LATEST_JSON_URL, {
       cache: 'no-store',
+      redirect: 'error',
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(12_000),
     });
+    try {
+      const finalHost = new URL(res.url || LATEST_JSON_URL).hostname.toLowerCase();
+      if (finalHost !== 'tecadrise.ai' && finalHost !== 'www.tecadrise.ai') {
+        return { ok: false, localVersion, latest: null, error: 'update host is not tecadrise.ai' };
+      }
+    } catch {
+      return { ok: false, localVersion, latest: null, error: 'update host is not tecadrise.ai' };
+    }
     if (!res.ok) {
       return { ok: false, localVersion, latest: null, error: `HTTP ${res.status}` };
     }

@@ -196,6 +196,7 @@ function tools(fromAgentId: string, sandboxOn: boolean): McpTool[] {
         const toAgentId = String(args.toAgentId || '').trim();
         const text = String(args.text || '').trim();
         if (!toAgentId || !text) return { ok: false, error: 'toAgentId and text are required' };
+        if (/:(owner)$/i.test(toAgentId)) return { ok: false, error: 'Host MCP cannot message :owner targets' };
         if (toAgentId === fromAgentId) return { ok: false, error: 'Cannot message yourself' };
         if (plane.isAgentBusy(toAgentId)) return { ok: false, error: 'Target agent is busy' };
         try {

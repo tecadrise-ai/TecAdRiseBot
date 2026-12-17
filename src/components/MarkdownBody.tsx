@@ -66,8 +66,7 @@ export const MarkdownBody = memo(function MarkdownBody({
   const html = DOMPurify.sanitize(String(marked.parse(withImgs)), {
     ADD_TAGS: ['img'],
     ADD_ATTR: ['src', 'alt', 'title'],
-    ALLOWED_URI_REGEXP:
-      /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|data|tecimg):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
+    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|data|blob|tecimg):)/i,
   })
     .replace(/<h[1-6](\s[^>]*)?>/gi, '<p class="md-heading">')
     .replace(/<\/h[1-6]>/gi, '</p>');

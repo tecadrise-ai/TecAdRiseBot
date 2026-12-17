@@ -24,6 +24,7 @@ import { runWithTrace, traceEnd, traceLlm, traceStart, traceTool } from './trace
 import { continuePrompt, MAX_AUTO_CONTINUE, shouldResumeTurn } from '../src/lib/autoContinue.ts';
 import { applyTodoCallToList, parseNumberedTasks, todoCallFromDelta, type TodoCall, type TodoItem } from '../src/lib/todos.ts';
 import { absorbConnectorMcp, connectorMcpServers } from './connectors.ts';
+import { mimeFromImagePath, readImageFileIfInside } from '../src/lib/safeReadImage.ts';
 
 export function broadcastUi(channel: string, payload: unknown, preferred?: BrowserWindow | null): void {
   const seen = new Set<number>();
@@ -205,15 +206,7 @@ function extractLastAssistantText(text: string): string {
   return restoreFlattenedMarkdown(String(text || ''));
 }
 
-function mimeFromPath(p: string): string {
-  const ext = path.extname(p).toLowerCase();
-  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
-  if (ext === '.webp') return 'image/webp';
-  if (ext === '.gif') return 'image/gif';
-  return 'image/png';
-}
-
-function takeGenerateImage(node: unknown): GenImage | null {
+function takeGenerateImage(node: unknown, cwd: string): GenImage | null {
   if (!node || typeof node !== 'object') return null;
   const o = node as {
     type?: string;
@@ -223,30 +216,26 @@ function takeGenerateImage(node: unknown): GenImage | null {
   const v = o.result?.status === 'success' ? o.result.value : undefined;
   if (!v) return null;
   let b64 = String(v.imageData || '').trim();
-  let mime = mimeFromPath(v.filePath || 'image.png');
+  let mime = mimeFromImagePath(v.filePath || 'image.png');
   const dataUrl = /^data:([^;]+);base64,(.+)$/s.exec(b64);
   if (dataUrl) {
     mime = dataUrl[1] || mime;
     b64 = dataUrl[2] || '';
   }
   if (!b64 && v.filePath) {
-    try {
-      if (fs.existsSync(v.filePath)) b64 = fs.readFileSync(v.filePath).toString('base64');
-    } catch {
-      /* ignore */
-    }
+    b64 = readImageFileIfInside(cwd, v.filePath) || '';
   }
   if (!b64) return null;
   return { mimeType: mime, dataBase64: b64 };
 }
 
-function imagesFromUnknown(node: unknown, seen = new Set<string>(), out: GenImage[] = []): GenImage[] {
+function imagesFromUnknown(node: unknown, cwd: string, seen = new Set<string>(), out: GenImage[] = []): GenImage[] {
   if (!node || typeof node !== 'object') return out;
   if (Array.isArray(node)) {
-    for (const x of node) imagesFromUnknown(x, seen, out);
+    for (const x of node) imagesFromUnknown(x, cwd, seen, out);
     return out;
   }
-  const img = takeGenerateImage(node);
+  const img = takeGenerateImage(node, cwd);
   if (img) {
     const key = `${img.mimeType}:${img.dataBase64.length}:${img.dataBase64.slice(0, 48)}`;
     if (!seen.has(key)) {
@@ -255,7 +244,7 @@ function imagesFromUnknown(node: unknown, seen = new Set<string>(), out: GenImag
     }
   }
   for (const v of Object.values(node as Record<string, unknown>)) {
-    if (v && typeof v === 'object') imagesFromUnknown(v, seen, out);
+    if (v && typeof v === 'object') imagesFromUnknown(v, cwd, seen, out);
   }
   return out;
 }
@@ -299,7 +288,7 @@ async function imagesFromArtifacts(h: CursorAgent, cwd: string): Promise<GenImag
       fs.mkdirSync(destDir, { recursive: true });
       const dest = path.join(destDir, path.basename(a.path));
       fs.writeFileSync(dest, Buffer.from(buf));
-      if (b64) out.push({ mimeType: mimeFromPath(a.path), dataBase64: b64, filePath: dest, url: chatImageUrl(dest) });
+      if (b64) out.push({ mimeType: mimeFromImagePath(a.path), dataBase64: b64, filePath: dest, url: chatImageUrl(dest) });
     } catch {
       /* ignore */
     }
@@ -1377,7 +1366,7 @@ async function runAgentTurnInner(opts: {
         }
         if (update.type === 'tool-call-completed') {
           emitPhase('Processing tool result…');
-          addImgs(imagesFromUnknown(update.toolCall ?? update));
+          addImgs(imagesFromUnknown(update.toolCall ?? update, cwd));
           persistVisible();
           if (assembled) {
             emit('chat:stream-delta', {
@@ -1475,7 +1464,7 @@ async function runAgentTurnInner(opts: {
         try {
           if (typeof run.conversation === 'function') {
             const conv = await run.conversation();
-            addImgs(imagesFromUnknown(conv));
+            addImgs(imagesFromUnknown(conv, cwd));
             const convCall = todoCallFromDelta(conv);
             if (convCall && !todos.length) applyTodoCall(convCall);
             used = mergeUsed(used, labelsOf(conv));
@@ -1548,7 +1537,7 @@ async function runAgentTurnInner(opts: {
         try {
           if (typeof run.conversation === 'function') {
             const conv = await run.conversation();
-            addImgs(imagesFromUnknown(conv));
+            addImgs(imagesFromUnknown(conv, cwd));
             const convCall = todoCallFromDelta(conv);
             if (convCall && !todos.length) applyTodoCall(convCall);
             used = mergeUsed(used, labelsOf(conv));

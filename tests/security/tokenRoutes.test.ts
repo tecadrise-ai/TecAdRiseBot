@@ -89,11 +89,15 @@ const secrets = {
   getControlPlaneToken: () => adminTok,
 };
 mock.module(pathToFileURL(path.join(root, 'electron/secrets.ts')).href, { namedExports: secrets, defaultExport: secrets });
+const interbotCalls: Array<{ from: string; to: string; text: string }> = [];
 const cp = {
   getBaseUrl: () => 'http://127.0.0.1:9',
   getPublicSettings: () => ({ hasApiKey: true, accountName: 'Local', selectedModel: 'composer-2.5', apiPort: 9 }),
   sendChatToTarget: async () => ({ ok: true, agentId: 'A', role: 'runner', reply: 'ok' }),
-  sendInterbot: async () => ({ ok: true, to: 'R', toAgentId: 'R', role: 'runner', reply: 'ok' }),
+  sendInterbot: async (from: string, to: string, text: string) => {
+    interbotCalls.push({ from, to, text });
+    return { ok: true, to, toAgentId: 'R', role: 'runner', reply: 'ok' };
+  },
   stopChat: () => true,
   listMemory: () => [],
   readMemory: () => ({ path: 'a.md', content: '' }),
@@ -173,6 +177,21 @@ test('security: runner Bearer token cannot modify own Soul/Routines/Workflows or
     const denied = await mcpCp.handleHttpToolCall(authRunnerA, forbidden, {});
     assert.equal(denied.status, 404, `runner call to ${forbidden} should be denied`);
   }
+
+  interbotCalls.length = 0;
+  const ownerMsg = await mcpCp.handleHttpToolCall(authRunnerA, 'message_agent', { to: 'R:owner', text: 'hi' });
+  assert.equal(ownerMsg.status, 200);
+  assert.match(JSON.stringify(ownerMsg.body), /cannot message :owner/i);
+  assert.equal(interbotCalls.length, 0);
+
+  const runnerMsg = await mcpCp.handleHttpToolCall(authRunnerA, 'message_agent', { to: 'R:runner', text: 'hi' });
+  assert.equal(runnerMsg.status, 200);
+  assert.equal(interbotCalls.length, 1);
+  assert.equal(interbotCalls[0].to, 'R:runner');
+
+  const peers = await mcpCp.handleHttpToolCall(authRunnerA, 'list_peers', {});
+  const addr = JSON.stringify((peers.body as { result?: { peers?: Array<{ addresses?: string[] }> } }).result);
+  assert.equal(addr.includes(':owner'), false);
 });
 
 test('security: owner Bearer token can control own agent but cannot call external agent_create or step_done', async () => {
@@ -194,6 +213,12 @@ test('security: owner Bearer token can control own agent but cannot call externa
   const denied = await mcpCp.handleHttpToolCall(authOwnerA, 'agent_create', { name: 'evil' });
   assert.equal(denied.status, 404);
   assert.equal((denied.body as { ok?: boolean }).ok, false);
+
+  interbotCalls.length = 0;
+  const ownerToOwner = await mcpCp.handleHttpToolCall(authOwnerA, 'message_agent', { to: 'R:owner', text: 'review' });
+  assert.equal(ownerToOwner.status, 200);
+  assert.equal(interbotCalls.length, 1);
+  assert.equal(interbotCalls[0].to, 'R:owner');
 });
 
 test('security: workflow run Bearer token exposes only step_* tools and rejects bad tokens', async () => {

@@ -173,6 +173,39 @@ test('run_summary.json exists after the run ends and leaves no temp file', () =>
   assert.equal(fs.existsSync(`${summary}.tmp`), false);
 });
 
+test('END owner_reason, error, and summary blocked_reason are redacted', () => {
+  const base = tmpDir();
+  const secret = 'CANARY_TRACE_SECRET_99';
+  let r = seed('r-redact', { validate: 'owner', outputs: [] });
+  syncWorkflowTrace(null, r, base, [secret]);
+  const review = applyDone(r, 'summarize', { result: 'Wrote report.md' }, [], NOW + 1);
+  syncWorkflowTrace(r, review.run, base, [secret]);
+  r = review.run;
+  const rej = applyVerdict(r, 'summarize', false, `bad ${secret}`, NOW + 2);
+  assert.ok(rej.ok);
+  r = rej.ok ? rej.run : r;
+  syncWorkflowTrace(review.run, r, base, [secret]);
+  const again = applyDone(r, 'summarize', { result: 'Filled section 2' }, [], NOW + 3);
+  syncWorkflowTrace(r, again.run, base, [secret]);
+  r = again.run;
+  const pass = applyVerdict(r, 'summarize', true, `ok ${secret}`, NOW + 4);
+  assert.ok(pass.ok);
+  r = pass.ok ? pass.run : r;
+  r.blockedReason = `blocked ${secret}`;
+  r.state = 'blocked';
+  syncWorkflowTrace(again.run, r, base, [secret]);
+  const blob = JSON.stringify(linesOf(r, base));
+  assert.equal(blob.includes(secret), false);
+  assert.match(blob, /\[redacted\]/);
+  const summary = JSON.parse(
+    fs.readFileSync(
+      path.join(workflowTraceDir(r, base), `${dateFolder(r.createdAt)}_${r.id}.summary.json`),
+      'utf8'
+    )
+  ) as { blocked_reason?: string };
+  assert.equal(String(summary.blocked_reason || '').includes(secret), false);
+});
+
 test('every jsonl line parses and has trace_schema_version 1', () => {
   const base = tmpDir();
   let r = seed('r-schema');

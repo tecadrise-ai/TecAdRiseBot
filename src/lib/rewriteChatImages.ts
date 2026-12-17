@@ -7,22 +7,25 @@ export type ChatImageRewriteOpts = {
 
 export function rewriteChatImageSrc(src: string, opts: ChatImageRewriteOpts = {}): string {
   const raw = unwrapSrc(src);
-  if (!raw) return src;
+  if (!raw) return '';
+  if (isUncOrProtocolRelative(raw)) return '';
   if (/^(data:|tecimg:|blob:)/i.test(raw)) return raw;
   if (/^https?:\/\//i.test(raw)) return `tecimg://h/?u=${encodeURIComponent(raw)}`;
 
   const local = fromFileUrl(raw);
+  if (isUncOrProtocolRelative(local)) return '';
   const userData = opts.userDataPath ? slash(opts.userDataPath) : '';
   if (userData && isAbsPath(local)) {
     const rel = relIfInside(userData, local);
-    if (rel) return toTecimgFile(rel);
+    if (rel != null) return toTecimgFile(rel);
+    return '';
   }
   if (!isAbsPath(local) && opts.agentId && !hasDotDot(local)) {
     const rel = ['w', opts.agentId, ...slash(local).split('/').filter((p) => p && p !== '.')].join('/');
-    if (hasDotDot(rel)) return src;
+    if (hasDotDot(rel)) return '';
     return toTecimgFile(rel);
   }
-  return src;
+  return '';
 }
 
 export function rewriteMarkdownImages(text: string, opts: ChatImageRewriteOpts = {}): string {
@@ -77,8 +80,22 @@ function slash(p: string): string {
   return String(p || '').replace(/\\/g, '/').replace(/\/+$/, '');
 }
 
+function isUncOrProtocolRelative(p: string): boolean {
+  const s = String(p || '').trim();
+  if (s.startsWith('\\\\') || s.startsWith('//')) return true;
+  if (/^file:/i.test(s)) {
+    try {
+      const host = new URL(s).hostname;
+      if (host && host.toLowerCase() !== 'localhost') return true;
+    } catch {
+      return /file:\/\/[^/\\]/i.test(s);
+    }
+  }
+  return false;
+}
+
 function isAbsPath(p: string): boolean {
-  return /^[a-zA-Z]:[\\/]/.test(p) || p.startsWith('\\\\') || p.startsWith('/');
+  return /^[a-zA-Z]:[\\/]/.test(p) || p.startsWith('/');
 }
 
 function hasDotDot(p: string): boolean {

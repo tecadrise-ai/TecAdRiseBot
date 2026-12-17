@@ -82,7 +82,9 @@ function writeSummary(run: WorkflowRun): void {
     steps_done: done,
     steps_total: run.steps.length,
     tokens_in: bag.step ? bag.step.tokensIn : undefined,
-    blocked_reason: run.blockedReason,
+    blocked_reason: run.blockedReason
+      ? prepareField(run.blockedReason, bag.secrets).value
+      : run.blockedReason,
   });
 }
 
@@ -202,8 +204,9 @@ function endStep(run: WorkflowRun, index: number): void {
       tokensOut: bag.step.tokensOut,
       tools: bag.step.tools,
       ownerVerdict,
-      ownerReason: st.verdict?.reason ?? null,
-      error: st.error || null,
+      ownerReason:
+        st.verdict?.reason != null ? String(prepareField(st.verdict.reason, secrets).value ?? '') : null,
+      error: st.error != null && st.error !== '' ? String(prepareField(st.error, secrets).value ?? '') : null,
       attempts: bag.step.attempts,
     })
   );

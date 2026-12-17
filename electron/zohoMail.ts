@@ -13,6 +13,7 @@ import {
   type McpTool,
 } from '../src/lib/workflow/mcpProtocol.ts';
 import type { McpServers } from '../src/lib/mcpConfig.ts';
+import { pinZohoAccountsUrl } from '../src/lib/zohoAccounts.ts';
 
 const CALLBACK_PORT = 18767;
 const SCOPES =
@@ -46,16 +47,8 @@ function dcOf(id: string): { accounts: string; mail: string; label: string } {
   return ZOHO_DCS[id] || ZOHO_DCS.eu;
 }
 
-function dcFromAccountsUrl(url: string): string {
-  const host = url.toLowerCase();
-  if (host.includes('zoho.eu')) return 'eu';
-  if (host.includes('zoho.in')) return 'in';
-  if (host.includes('zoho.com.au')) return 'au';
-  if (host.includes('zoho.jp')) return 'jp';
-  if (host.includes('zoho.uk')) return 'uk';
-  if (host.includes('zoho.ca')) return 'ca';
-  if (host.includes('zoho.sa')) return 'sa';
-  return 'com';
+function pinAccounts(raw: string, fallbackDc: string): { dc: string; accounts: string; mail: string } {
+  return pinZohoAccountsUrl(raw, ZOHO_DCS, fallbackDc);
 }
 
 async function readJson(res: Response): Promise<Record<string, unknown>> {
@@ -71,6 +64,7 @@ async function readJson(res: Response): Promise<Record<string, unknown>> {
 function formPost(url: string, body: Record<string, string>): Promise<Response> {
   return fetch(url, {
     method: 'POST',
+    redirect: 'error',
     headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
     body: new URLSearchParams(body).toString(),
   });
@@ -162,7 +156,8 @@ async function exchange(opts: {
     code: opts.code,
   };
   if (opts.redirectUri) body.redirect_uri = opts.redirectUri;
-  const res = await formPost(`${opts.accountsUrl}/oauth/v2/token`, body);
+  const accounts = pinAccounts(opts.accountsUrl, opts.dc).accounts;
+  const res = await formPost(`${accounts}/oauth/v2/token`, body);
   const j = await readJson(res);
   const access = String(j.access_token || '');
   const refresh = String(j.refresh_token || '');
@@ -187,7 +182,8 @@ async function exchange(opts: {
 }
 
 async function refreshGrant(g: ZohoGrant): Promise<ZohoGrant> {
-  const res = await formPost(`${g.accountsUrl}/oauth/v2/token`, {
+  const accounts = pinAccounts(g.accountsUrl, g.dc).accounts;
+  const res = await formPost(`${accounts}/oauth/v2/token`, {
     grant_type: 'refresh_token',
     refresh_token: g.refreshToken,
     client_id: g.clientId,
@@ -199,11 +195,15 @@ async function refreshGrant(g: ZohoGrant): Promise<ZohoGrant> {
     throw new Error(String(j.error_description || j.error || 'Zoho refresh failed'));
   }
   const expiresIn = Number(j.expires_in) || 3600;
+  const pinned = pinAccounts(g.accountsUrl, g.dc);
   return {
     ...g,
     accessToken: access,
     refreshToken: String(j.refresh_token || g.refreshToken),
     expiresAt: Date.now() + expiresIn * 1000,
+    accountsUrl: pinned.accounts,
+    mailUrl: pinned.mail,
+    dc: pinned.dc,
   };
 }
 
@@ -270,12 +270,11 @@ export async function connectZoho(input: ZohoConnectInput = {}): Promise<{ ok: b
       auth.searchParams.set('state', state);
       await shell.openExternal(auth.toString());
       const got = await pending.code;
-      const accountsUrl = got.accountsUrl || hosts.accounts;
-      const gotDc = dcFromAccountsUrl(accountsUrl);
+      const pinned = pinAccounts(got.accountsUrl || hosts.accounts, dc);
       grant = await exchange({
-        accountsUrl,
-        mailUrl: dcOf(gotDc).mail,
-        dc: gotDc,
+        accountsUrl: pinned.accounts,
+        mailUrl: pinned.mail,
+        dc: pinned.dc,
         clientId,
         clientSecret,
         code: got.code,

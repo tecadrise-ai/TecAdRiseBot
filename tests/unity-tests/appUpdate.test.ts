@@ -22,6 +22,13 @@ describe('parseLatestRelease', () => {
     });
     assert.ok(ok);
     assert.equal(ok?.version, '0.1.2');
+    assert.equal(
+      parseLatestRelease({
+        version: '0.1.2',
+        setupUrl: 'https://evil.example/TecAdRiseBot-Setup.exe',
+      }),
+      null
+    );
   });
 });
 

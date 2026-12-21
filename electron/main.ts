@@ -254,6 +254,7 @@ function createWindow() {
     mainWindow?.show();
     refreshTaskbarBadge();
   });
+  mainWindow.webContents.on('did-finish-load', () => refreshTaskbarBadge());
   mainWindow.on('focus', () => refreshTaskbarBadge());
   mainWindow.on('blur', () => refreshTaskbarBadge());
   mainWindow.on('minimize', () => refreshTaskbarBadge());

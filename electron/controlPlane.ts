@@ -414,6 +414,7 @@ export async function sendInterbot(fromId: string, toTarget: string, text: strin
     content: `→ ${resolved.label}: ${reply || '(empty)'}`,
     meta: JSON.stringify({ toAgentId: resolved.targetAgent.id, toRole: resolved.role, direction: 'in' }),
   });
+  if (!isAgentBusy(fromId)) db.markAgentIncoming(fromId);
   broadcastUi('chat:message', { agentId: fromId, message: back }, win());
   return {
     ...sent,

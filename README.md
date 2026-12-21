@@ -81,7 +81,7 @@ Everything runs locally: chats in a local database, keys in an encrypted store, 
 **Scheduling and control**
 - Routines: interval, loop, daily, weekly, once or cron, with pause, resume and run-now
 - Windows toast notifications when an agent or step needs your action
-- Small unread number on the taskbar icon (assistant and inter-bot messages you have not opened)
+- Small unread number on the taskbar icon after an agent finishes a turn you have not opened (not while it is still working)
 
 **Observability**
 - Live turn status (phase label plus `MM:SS.t [MM:SS.t]` total and step timers) from SDK/MCP startup through thinking, tools, and writing

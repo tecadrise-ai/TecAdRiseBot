@@ -651,6 +651,14 @@ export function markAgentRead(id: string): void {
   emitUnreadState();
 }
 
+/** Unread (sidebar dot + taskbar) — call when a turn is done, not when it starts. */
+export function markAgentIncoming(id: string): void {
+  const now = Date.now();
+  mustDb().run(`UPDATE agents SET last_incoming_at=?, updated_at=? WHERE id=?`, [now, now, id]);
+  persist();
+  emitUnreadState();
+}
+
 export function countUnreadMessages(excludeAgentId?: string | null): number {
   const agents = dbAll(`SELECT id, last_incoming_at, last_read_at FROM agents`).map((r) => ({
     id: String(r.id),
@@ -728,18 +736,11 @@ export function addMessage(msg: Omit<MessageRow, 'createdAt'> & { createdAt?: nu
   );
   const snippet = previewSnippet(msg.content);
   if (snippet) {
-    if (msg.role !== 'user') {
-      const incomingAt = Math.max(Date.now(), createdAt);
-      mustDb().run(
-        `UPDATE agents SET last_snippet=?, last_incoming_at=?, updated_at=? WHERE id=?`,
-        [snippet, incomingAt, createdAt, msg.agentId]
-      );
-    } else {
-      mustDb().run(`UPDATE agents SET last_snippet=?, updated_at=? WHERE id=?`, [snippet, createdAt, msg.agentId]);
-    }
+    mustDb().run(`UPDATE agents SET last_snippet=?, updated_at=? WHERE id=?`, [snippet, createdAt, msg.agentId]);
+  } else if (msg.role !== 'user') {
+    mustDb().run(`UPDATE agents SET updated_at=? WHERE id=?`, [createdAt, msg.agentId]);
   }
   persist();
-  emitUnreadState();
   return { ...msg, createdAt };
 }
 
@@ -749,21 +750,13 @@ export function updateMessageContent(id: string, content: string): void {
   const snippet = msg ? previewSnippet(msg.content) : '';
   if (msg && snippet) {
     const now = Date.now();
-    if (msg.role !== 'user') {
-      mustDb().run(
-        `UPDATE agents SET last_snippet=?, last_incoming_at=?, updated_at=? WHERE id=?`,
-        [snippet, now, now, msg.agentId]
-      );
-    } else {
-      mustDb().run(`UPDATE agents SET last_snippet=?, updated_at=? WHERE id=?`, [
-        snippet,
-        now,
-        msg.agentId,
-      ]);
-    }
+    mustDb().run(`UPDATE agents SET last_snippet=?, updated_at=? WHERE id=?`, [
+      snippet,
+      now,
+      msg.agentId,
+    ]);
   }
   persist();
-  emitUnreadState();
 }
 
 export function patchMessageMeta(id: string, patch: Record<string, unknown>): void {

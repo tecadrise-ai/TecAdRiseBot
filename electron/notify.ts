@@ -222,7 +222,7 @@ export function applyTaskbarOverlay(
   if (
     typeof dataUrl !== 'string' ||
     !dataUrl.startsWith('data:image/png;base64,') ||
-    dataUrl.length > 65536
+    dataUrl.length > 262144
   ) {
     return;
   }

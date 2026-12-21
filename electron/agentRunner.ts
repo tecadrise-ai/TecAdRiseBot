@@ -523,6 +523,7 @@ export async function cancelAgentRun(agentId: string): Promise<{ ok: true }> {
       db.updateMessageContent(live.assistantMessageId, text);
       db.updateAgent(agentId, { lastSnippet: 'Stopped.' });
     }
+    db.markAgentIncoming(agentId);
     broadcastUi('chat:stream-done', { agentId, messageId: live.assistantMessageId, content: text }, live.win);
   }
   liveTurns.delete(agentId);
@@ -1712,6 +1713,7 @@ async function runAgentTurnInner(opts: {
     if (text && text !== String(cur?.content || '').trim()) {
       db.updateMessageContent(assistantMessageId, text);
     }
+    db.markAgentIncoming(opts.agentId);
     const finishedAt = Date.now();
     db.patchMessageMeta(assistantMessageId, { finishedAt, used });
     const attached = Object.keys(mcpForTurn || {});

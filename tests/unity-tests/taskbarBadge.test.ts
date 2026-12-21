@@ -19,6 +19,13 @@ describe('unreadIncomingCount', () => {
     assert.equal(unreadIncomingCount(messages, agents), 3);
     assert.equal(unreadIncomingCount(messages, agents, 'a'), 0);
   });
+
+  it('still badges an unread agent when new rows are missing (inter-bot / in-place edits)', () => {
+    const agents = [{ id: 'a', lastIncomingAt: 50, lastReadAt: 10 }];
+    const messages = [{ agentId: 'a', role: 'assistant', createdAt: 5 }];
+    assert.equal(unreadIncomingCount(messages, agents), 1);
+    assert.equal(unreadIncomingCount([], agents), 1);
+  });
 });
 
 describe('unreadBadgeLabel', () => {

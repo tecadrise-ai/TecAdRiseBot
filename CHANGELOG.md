@@ -8,7 +8,7 @@ Internal deploy steps stay on this machine in the gitignored `release/` folder. 
 
 ### Added
 
-- Small unread number on the Windows taskbar icon (same idea as Cursor), updated as soon as a reply or inter-bot message arrives and cleared when you open that agent
+- Small unread number on the Windows taskbar icon (same idea as Cursor), shown only after an agent **finishes** a turn (not while it is still working), and cleared when you open that agent
 
 ## [0.1.16] — 2026-12-17
 

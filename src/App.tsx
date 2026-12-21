@@ -8,6 +8,7 @@ import type { TodoItem } from './lib/todos';
 import { emptyLayout, normalizeLayout, type SidebarLayout } from './lib/sidebarSections';
 import { keepLiveContent, mergeLiveMessages } from './lib/streamContent';
 import { statusFor } from './lib/appUpdate';
+import { renderTaskbarBadgeDataUrl } from './lib/taskbarBadgeCanvas';
 import './styles/app.css';
 
 function mergeMeta(meta: string | null, patch: Record<string, unknown>): string {
@@ -169,11 +170,37 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const syncBadge = (count: number) => {
+      const n = Math.max(0, Math.floor(Number(count) || 0));
+      const dataUrl = n > 0 ? renderTaskbarBadgeDataUrl(n) : null;
+      void window.tecapi.taskbar.setOverlay(dataUrl, n);
+    };
+    const off = window.tecapi.on('taskbar:badge', (payload) => {
+      const p = payload as { count?: number };
+      syncBadge(p?.count ?? 0);
+    });
+    void window.tecapi.taskbar
+      .getCount()
+      .then((n) => syncBadge(n))
+      .catch(() => undefined);
+    const onFocus = () => {
+      const id = selectedIdRef.current;
+      if (id) void markAgentRead(id);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => {
+      off();
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [markAgentRead]);
+
+  useEffect(() => {
     if (!selectedId) {
       setMessages([]);
       setStreamingId(null);
       setLiveTodos([]);
       setLiveTodoMessageId(null);
+      void window.tecapi.agents.setSelected(null);
       return;
     }
     setMessages(messagesCache.current.get(selectedId) ?? []);
@@ -181,6 +208,7 @@ export default function App() {
     setLiveTodoMessageId(null);
     void loadMessages(selectedId);
     void markAgentRead(selectedId);
+    void window.tecapi.agents.setSelected(selectedId);
   }, [selectedId, loadMessages, markAgentRead]);
 
   useEffect(() => {
@@ -210,7 +238,12 @@ export default function App() {
             return [...cleaned, p.message];
           });
         }
-        if (p.message && p.message.role !== 'user' && p.agentId === selectedIdRef.current) {
+        if (
+          p.message &&
+          p.message.role !== 'user' &&
+          p.agentId === selectedIdRef.current &&
+          document.hasFocus()
+        ) {
           void markAgentRead(p.agentId).finally(() => void refreshAgents());
         } else {
           void refreshAgents();
@@ -352,7 +385,7 @@ export default function App() {
           next.delete(p.agentId);
           return next;
         });
-        if (p.agentId === selectedIdRef.current) {
+        if (p.agentId === selectedIdRef.current && document.hasFocus()) {
           void markAgentRead(p.agentId).finally(() => void refreshAgents());
         } else {
           void refreshAgents();

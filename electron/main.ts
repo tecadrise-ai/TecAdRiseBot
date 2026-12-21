@@ -68,7 +68,17 @@ import { cheapDefaultConfig, shouldRecreateSdkAgent } from '../src/lib/modelOpti
 import { openInDefaultBrowser as openAllowedExternal } from '../src/lib/openExternal';
 import { isPathInside, realpathOrResolve } from '../src/lib/safeFsPath';
 import { MAIN_WINDOW_WEB_PREFERENCES } from '../src/lib/windowPrefs';
-import { APP_USER_MODEL_ID, APP_DISPLAY_NAME, appIconPath, ensureWindowsToastIdentity } from './notify';
+import {
+  APP_USER_MODEL_ID,
+  APP_DISPLAY_NAME,
+  appIconPath,
+  applyTaskbarOverlay,
+  applyTaskbarUnread,
+  ensureWindowsToastIdentity,
+  resetTaskbarBadgeState,
+  selectedAgentForBadge,
+  setSelectedAgentForBadge,
+} from './notify';
 import { fetchLatestRelease } from './appUpdate';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -189,6 +199,18 @@ export function openInDefaultBrowser(url: string): void {
   });
 }
 
+function currentUnreadCount(): number {
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  const watching = Boolean(win && win.isFocused() && !win.isMinimized());
+  const exclude = watching ? selectedAgentForBadge() : null;
+  return db.countUnreadMessages(exclude);
+}
+
+function refreshTaskbarBadge(): void {
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  applyTaskbarUnread(win, currentUnreadCount());
+}
+
 function loadAppIcon() {
   const iconPath = appIconPath();
   if (!iconPath) return { iconPath: '', image: nativeImage.createEmpty() };
@@ -214,6 +236,7 @@ function createWindow() {
     },
   });
   if (hasIcon) {
+    resetTaskbarBadgeState();
     mainWindow.setIcon(image);
     if (process.platform === 'win32') {
       mainWindow.setAppDetails({
@@ -229,7 +252,12 @@ function createWindow() {
     mainWindow?.maximize();
     mainWindow?.setMenuBarVisibility(false);
     mainWindow?.show();
+    refreshTaskbarBadge();
   });
+  mainWindow.on('focus', () => refreshTaskbarBadge());
+  mainWindow.on('blur', () => refreshTaskbarBadge());
+  mainWindow.on('minimize', () => refreshTaskbarBadge());
+  mainWindow.on('restore', () => refreshTaskbarBadge());
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     openInDefaultBrowser(url);
@@ -309,6 +337,17 @@ function registerIpc() {
   ipcMain.handle('agents:reorder', (_e, ids: string[]) => db.reorderAgents(Array.isArray(ids) ? ids : []));
   ipcMain.handle('agents:markRead', (_e, id: string) => {
     db.markAgentRead(String(id));
+    return { ok: true as const };
+  });
+  ipcMain.handle('agents:setSelected', (_e, id: string | null) => {
+    setSelectedAgentForBadge(id);
+    refreshTaskbarBadge();
+    return { ok: true as const };
+  });
+  ipcMain.handle('taskbar:getCount', () => currentUnreadCount());
+  ipcMain.handle('taskbar:setOverlay', (_e, dataUrl: string | null, count: number) => {
+    const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+    applyTaskbarOverlay(win, dataUrl, count);
     return { ok: true as const };
   });
 
@@ -759,6 +798,7 @@ app.whenReady().then(async () => {
   }
   handleChatImages();
   registerIpc();
+  db.setUnreadStateListener(() => refreshTaskbarBadge());
   createWindow();
   const storedPort = Number(db.getSetting('api_port'));
   const startPort = Number.isInteger(storedPort) && storedPort >= 1024 && storedPort <= 65535 ? storedPort : 8787;

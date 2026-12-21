@@ -1,9 +1,10 @@
-import { Notification, BrowserWindow, app, shell } from 'electron';
+import { Notification, BrowserWindow, app, nativeImage, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { unpackAssistantBody } from '../src/lib/assistantBody';
 import { readToastEnabled } from '../src/lib/modelOptions';
+import { unreadBadgeLabel } from '../src/lib/taskbarBadge';
 
 export const APP_USER_MODEL_ID = 'com.tecadrise.bot';
 export const APP_DISPLAY_NAME = 'TecAdRiseBot';
@@ -136,5 +137,102 @@ export function maybeNotifyChatDone(opts: {
     }, 4000);
   } catch (e) {
     console.warn('toast failed', e);
+  }
+}
+
+let selectedAgentId: string | null = null;
+let lastBadgeCount = -1;
+let lastAppliedOverlayCount = -1;
+
+export function resetTaskbarBadgeState(): void {
+  lastBadgeCount = -1;
+  lastAppliedOverlayCount = -1;
+}
+
+export function selectedAgentForBadge(): string | null {
+  return selectedAgentId;
+}
+
+export function setSelectedAgentForBadge(id: string | null | undefined): void {
+  const next = id != null && String(id).trim() ? String(id) : null;
+  selectedAgentId = next;
+}
+
+export function applyTaskbarUnread(win: BrowserWindow | null, count: number): void {
+  if (!win || win.isDestroyed()) return;
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  const focused = win.isFocused();
+  if (lastBadgeCount >= 0 && n > lastBadgeCount && n > 0 && !focused) {
+    try {
+      win.flashFrame(true);
+    } catch {
+      /* ignore */
+    }
+  }
+  if (focused) {
+    try {
+      win.flashFrame(false);
+    } catch {
+      /* ignore */
+    }
+  }
+  lastBadgeCount = n;
+  try {
+    app.setBadgeCount(n);
+  } catch {
+    /* macOS / Linux dock */
+  }
+  if (process.platform !== 'win32') return;
+  if (n <= 0) {
+    if (lastAppliedOverlayCount !== 0) {
+      lastAppliedOverlayCount = 0;
+      try {
+        win.setOverlayIcon(null, '');
+      } catch (e) {
+        console.warn('taskbar overlay clear failed', e);
+      }
+    }
+    return;
+  }
+  try {
+    win.webContents.send('taskbar:badge', { count: n });
+  } catch {
+    /* renderer not ready yet; it pulls count on mount */
+  }
+}
+
+export function applyTaskbarOverlay(
+  win: BrowserWindow | null,
+  dataUrl: string | null,
+  count: number
+): void {
+  if (!win || win.isDestroyed() || process.platform !== 'win32') return;
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  // Ignore stale async renders from an older count.
+  if (lastBadgeCount >= 0 && n !== lastBadgeCount) return;
+  if (n <= 0 || !dataUrl) {
+    lastAppliedOverlayCount = 0;
+    try {
+      win.setOverlayIcon(null, '');
+    } catch (e) {
+      console.warn('taskbar overlay clear failed', e);
+    }
+    return;
+  }
+  if (
+    typeof dataUrl !== 'string' ||
+    !dataUrl.startsWith('data:image/png;base64,') ||
+    dataUrl.length > 65536
+  ) {
+    return;
+  }
+  try {
+    const img = nativeImage.createFromDataURL(dataUrl);
+    if (img.isEmpty()) return;
+    const label = unreadBadgeLabel(n);
+    win.setOverlayIcon(img, n === 1 ? '1 unread message' : `${label} unread messages`);
+    lastAppliedOverlayCount = n;
+  } catch (e) {
+    console.warn('taskbar overlay failed', e);
   }
 }

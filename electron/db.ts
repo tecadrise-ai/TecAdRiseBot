@@ -14,6 +14,7 @@ import {
   seedBundledSkills as seedSkillFolders,
 } from '../src/lib/seedSkills';
 import { normalizeAgentId } from '../src/lib/safeFsPath';
+import { unreadIncomingCount } from '../src/lib/taskbarBadge';
 
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
@@ -64,6 +65,19 @@ export type RoutineRow = {
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let persistDirty = false;
+let unreadListener: (() => void) | null = null;
+
+export function setUnreadStateListener(fn: (() => void) | null): void {
+  unreadListener = fn;
+}
+
+function emitUnreadState(): void {
+  try {
+    unreadListener?.();
+  } catch {
+    /* overlay must not break chat */
+  }
+}
 
 function persist() {
   persistDirty = true;
@@ -615,6 +629,7 @@ export function deleteAgent(id: string): void {
   mustDb().run(`DELETE FROM workflows WHERE owner_agent_id=?`, [id]);
   mustDb().run(`DELETE FROM agents WHERE id=?`, [id]);
   persist();
+  emitUnreadState();
 }
 
 export function clearAgentMessages(id: string): void {
@@ -624,6 +639,7 @@ export function clearAgentMessages(id: string): void {
     [Date.now(), id]
   );
   persist();
+  emitUnreadState();
 }
 
 export function markAgentRead(id: string): void {
@@ -632,6 +648,23 @@ export function markAgentRead(id: string): void {
     [Date.now(), id]
   );
   persist();
+  emitUnreadState();
+}
+
+export function countUnreadMessages(excludeAgentId?: string | null): number {
+  const agents = dbAll(`SELECT id, last_incoming_at, last_read_at FROM agents`).map((r) => ({
+    id: String(r.id),
+    lastIncomingAt: Number(r.last_incoming_at ?? 0),
+    lastReadAt: Number(r.last_read_at ?? 0),
+  }));
+  const messages = dbAll(
+    `SELECT agent_id, role, created_at FROM messages WHERE role IN ('assistant', 'interbot')`
+  ).map((r) => ({
+    agentId: String(r.agent_id),
+    role: String(r.role),
+    createdAt: Number(r.created_at),
+  }));
+  return unreadIncomingCount(messages, agents, excludeAgentId);
 }
 
 export function listMessages(
@@ -706,6 +739,7 @@ export function addMessage(msg: Omit<MessageRow, 'createdAt'> & { createdAt?: nu
     }
   }
   persist();
+  emitUnreadState();
   return { ...msg, createdAt };
 }
 
@@ -729,6 +763,7 @@ export function updateMessageContent(id: string, content: string): void {
     }
   }
   persist();
+  emitUnreadState();
 }
 
 export function patchMessageMeta(id: string, patch: Record<string, unknown>): void {

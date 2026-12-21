@@ -81,6 +81,8 @@ const api = {
     delete: (id: string) => ipcRenderer.invoke('agents:delete', id),
     reorder: (ids: string[]) => ipcRenderer.invoke('agents:reorder', ids) as Promise<Agent[]>,
     markRead: (id: string) => ipcRenderer.invoke('agents:markRead', id) as Promise<{ ok: true }>,
+    setSelected: (id: string | null) =>
+      ipcRenderer.invoke('agents:setSelected', id) as Promise<{ ok: true }>,
     registerMcp: (id: string) =>
       ipcRenderer.invoke('agents:registerMcp', id) as Promise<{ ok: boolean; error?: string; note?: string }>,
     openWorkspace: (id: string) =>
@@ -345,6 +347,11 @@ const api = {
     readArchitecture: (): Promise<string> => ipcRenderer.invoke('app:readArchitecture'),
     openExternal: (url: string) => ipcRenderer.invoke('app:openExternal', url),
   },
+  taskbar: {
+    getCount: (): Promise<number> => ipcRenderer.invoke('taskbar:getCount'),
+    setOverlay: (dataUrl: string | null, count: number) =>
+      ipcRenderer.invoke('taskbar:setOverlay', dataUrl, count) as Promise<{ ok: true }>,
+  },
   on: (channel: string, listener: (...args: unknown[]) => void) => {
     const allowed = [
       'chat:message',
@@ -360,6 +367,7 @@ const api = {
       'ui:show-connector',
       'sandbox:changed',
       'sandbox:health',
+      'taskbar:badge',
     ];
     if (!allowed.includes(channel)) return () => undefined;
     const wrapped = (_: Electron.IpcRendererEvent, ...args: unknown[]) => listener(...args);

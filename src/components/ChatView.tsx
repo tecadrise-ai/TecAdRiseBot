@@ -558,6 +558,14 @@ function readableUrl(url: string): string {
   }
 }
 
+/** 300000 -> "5m" */
+function shortDuration(ms: number): string {
+  if (ms >= 86_400_000 && ms % 86_400_000 === 0) return `${ms / 86_400_000}d`;
+  if (ms >= 3_600_000 && ms % 3_600_000 === 0) return `${ms / 3_600_000}h`;
+  if (ms >= 60_000 && ms % 60_000 === 0) return `${ms / 60_000}m`;
+  return `${Math.round(ms / 1000)}s`;
+}
+
 /** Short label: the file or last path part, else the host. */
 function pageName(url: string): string {
   const path = readableUrl(url).replace(/[?#].*$/, '').replace(/\/+$/, '');
@@ -663,6 +671,26 @@ export function ChatView({
   };
   const [sandboxActive, setSandboxActive] = useState(false);
   const [sandboxHealth, setSandboxHealth] = useState<{ reachable: boolean; error?: string }>({ reachable: true });
+  const [nextRun, setNextRun] = useState<{ at: number | null; afterRunMs: number | null } | null>(null);
+  useEffect(() => {
+    const id = agent?.id;
+    setNextRun(null);
+    if (!id) return;
+    let alive = true;
+    const load = () =>
+      void window.tecapi.routines
+        .next(id)
+        .then((n) => {
+          if (alive) setNextRun(n);
+        })
+        .catch(() => {});
+    load();
+    const timer = setInterval(load, 5000); // same pace as the scheduler
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [agent?.id, modalOpen]);
   const [browserOpen, setBrowserOpen] = useState<boolean>(() => readStoredBrowserOpen(agent?.id));
   useEffect(() => {
     writeStoredBrowserOpen(agent?.id, browserOpen);
@@ -896,6 +924,11 @@ export function ChatView({
   }
 
   const busy = !!streamingId || agentRunning;
+  const nextLabel = !nextRun
+    ? ''
+    : nextRun.at === null
+      ? ` · Next: ${shortDuration(nextRun.afterRunMs || 0)} after this run`
+      : ` · Next: ${nextRun.at <= Date.now() + 5000 ? 'now' : fmtTs(nextRun.at)}`;
 
   return (
     <main className="chat">
@@ -912,6 +945,7 @@ export function ChatView({
                 : readAgentRuntime(agent.config) === RUNTIME_BYOK
                   ? `Runner · BYOK · ${readByokModelId(agent.config)}`
                   : `Runner · ${formatModelLabel(agent.model, agent.config)}`}
+              {nextLabel}
             </div>
           </div>
         </div>

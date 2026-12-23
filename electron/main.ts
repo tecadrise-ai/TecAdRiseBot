@@ -46,7 +46,7 @@ import { callSandboxTool, checkSandboxHealth } from './sandboxMcp';
 import { clearSandboxKeyPushed, configureSandboxProxy, isSandboxActive } from './sandboxProxy';
 import { connectZoho, zohoMailMcp } from './zohoMail';
 import { broadcastUi, listModels, runAgentTurn, cancelAgentRun, isAgentBusy, listBusyAgentIds, readSystemPrompt, writeSystemPrompt, readSystemMemory, writeSystemMemory, cleanupLegacyControlPlaneFiles, dropAgentHandle, registerAgentMcp, readGlobalMcpJson, registerGlobalMcp, readArchitecture } from './agentRunner';
-import { startScheduler, stopScheduler } from './scheduler';
+import { nextRunForAgent, startScheduler, stopScheduler } from './scheduler';
 import { startHttpApi, stopHttpApi, getHttpApiInfo } from './httpApi';
 import { configureControlPlane, getBaseUrl, sendInterbot } from './controlPlane';
 import * as workflows from './workflows/service';
@@ -658,6 +658,7 @@ function registerIpc() {
   ipcMain.handle('models:list', async () => listModels());
 
   ipcMain.handle('routines:list', () => db.listRoutines());
+  ipcMain.handle('routines:next', (_e, agentId: string) => nextRunForAgent(String(agentId || '')));
   ipcMain.handle(
     'routines:create',
     (

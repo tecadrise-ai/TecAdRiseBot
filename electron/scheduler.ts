@@ -4,6 +4,7 @@ import * as db from './db';
 import { isAgentBusy, runAgentTurn } from './agentRunner';
 import * as workflows from './workflows/service';
 import { isRoutineRunning, trackRoutineRun } from '../src/lib/schedule';
+import { cronExpr, nextRunForRoutines, onceAt, parseInterval, type NextRun } from '../src/lib/nextRun';
 
 let timer: NodeJS.Timeout | null = null;
 let winRef: BrowserWindow | null = null;
@@ -30,51 +31,17 @@ export function stopScheduler(): void {
   timer = null;
 }
 
-function unitMs(unit: string, n: number): number {
-  const v = Math.max(1, n);
-  if (unit === 's') return v * 1000;
-  if (unit === 'm') return v * 60_000;
-  if (unit === 'h') return v * 3_600_000;
-  if (unit === 'd') return v * 86_400_000;
-  return v * 60_000;
+/** A loop waits for its previous run (turn or whole workflow) to end before the delay counts. */
+function stillRunning(r: db.RoutineRow): boolean {
+  return isRoutineRunning(r.id) || (!!r.workflowId && workflows.isRoutineRunBusy(r.id));
 }
 
-function parseInterval(raw: string): { ms: number; loop: boolean } | null {
-  const s = raw.trim();
-  if (s.startsWith('loop:')) {
-    const v = s.slice(5);
-    const unit = v.slice(-1);
-    const n = parseInt(v.slice(0, -1), 10);
-    if (!n || !['s', 'm', 'h', 'd'].includes(unit)) return null;
-    return { ms: unitMs(unit, n), loop: true };
-  }
-  if (/^\d+[smhd]$/.test(s)) {
-    const unit = s.slice(-1);
-    const n = parseInt(s.slice(0, -1), 10);
-    return { ms: unitMs(unit, n), loop: true };
-  }
-  if (s.startsWith('interval:')) {
-    const v = s.slice(9);
-    const unit = v.slice(-1);
-    const n = parseInt(v.slice(0, -1), 10);
-    if (!n || !['s', 'm', 'h', 'd'].includes(unit)) return null;
-    return { ms: unitMs(unit, n), loop: false };
-  }
-  return null;
-}
-
-function cronExpr(stored: string): string | null {
-  const s = stored.trim();
-  if (s.startsWith('cron:')) return s.slice(5).trim();
-  if (/^[\d*,\-/]+\s+[\d*,\-/]+\s+[\d*,\-/]+\s+[\d*,\-/]+\s+[\d*,\-/]+$/.test(s)) return s;
-  return null;
-}
-
-function onceAt(stored: string): number | null {
-  if (!stored.startsWith('date:')) return null;
-  const raw = stored.slice(5).trim().replace(' ', 'T');
-  const t = Date.parse(raw);
-  return Number.isFinite(t) ? t : null;
+export function nextRunForAgent(agentId: string): NextRun | null {
+  const routines = db
+    .listRoutines(agentId)
+    .filter((r) => Number(r.enabled) !== 0)
+    .map((r) => ({ cron: r.cron, lastRunAt: r.lastRunAt, running: stillRunning(r) }));
+  return nextRunForRoutines(routines, Date.now());
 }
 
 function notifyFired(routineId: string, at: number): void {
@@ -130,7 +97,7 @@ async function tickInner(): Promise<void> {
       const interval = parseInterval(stored);
       if (interval) {
         // Loop = "repeat with delay": the delay only starts once the previous run has ended.
-        if (interval.loop && (isRoutineRunning(r.id) || (r.workflowId && workflows.isRoutineRunBusy(r.id)))) continue;
+        if (interval.loop && stillRunning(r)) continue;
         const last = r.lastRunAt ?? 0;
         if (!last) {
           if (interval.loop) {

@@ -327,6 +327,8 @@ const api = {
   },
   routines: {
     list: (): Promise<Routine[]> => ipcRenderer.invoke('routines:list'),
+    next: (agentId: string): Promise<{ at: number | null; afterRunMs: number | null } | null> =>
+      ipcRenderer.invoke('routines:next', agentId),
     create: (input: RoutineInput) => ipcRenderer.invoke('routines:create', input),
     update: (id: string, patch: RoutinePatch) => ipcRenderer.invoke('routines:update', id, patch),
     delete: (id: string) => ipcRenderer.invoke('routines:delete', id),

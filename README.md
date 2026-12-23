@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6">
-  <img alt="Version 0.1.16" src="https://img.shields.io/badge/version-0.1.16-blue">
+  <img alt="Version 0.1.17" src="https://img.shields.io/badge/version-0.1.17-blue">
   <img alt="Electron + React + TypeScript" src="https://img.shields.io/badge/stack-Electron%20%7C%20React%20%7C%20TypeScript-informational">
 </p>
 
@@ -56,7 +56,7 @@ Everything runs locally: chats in a local database, keys in an encrypted store, 
 - Model catalog from Cursor with usual/fast choice and effort level
 - Per-agent Soul (sticky instructions), badge color, chat context length (last N lines), and sticky **Runner / Owner** chat toggle
 - Role-aware inter-agent messaging (`"name"`, `"name:runner"`, `"name:owner"`), stored on both sides with clear `←` outgoing / `→` incoming direction arrows
-- **Embedded per-agent Browser** (Electron `WebContentsView`): toggle between Chat and Browser from the header globe button to inspect live dashboards (`file://` HTML), web apps, or noVNC desktop views; URL and open/closed state persist per agent
+- **Embedded per-agent Browser** (Electron `WebContentsView`): toggle between Chat and Browser from the header globe button to inspect live dashboards (`file://` HTML), web apps, or noVNC desktop views; URL, open/closed state, zoom (Ctrl + mouse wheel, Ctrl+0 resets) and the last 5 visited pages persist per agent; Esc returns to the chat
 
 **Workflows and tasks**
 - Step workflows: Runner runs, app hard checks, Owner reviews and fixes, with max tries and skippable steps
@@ -79,7 +79,7 @@ Everything runs locally: chats in a local database, keys in an encrypted store, 
 - Attachments: images to the model, other files to `uploads/`
 
 **Scheduling and control**
-- Routines: interval, loop, daily, weekly, once or cron, with pause, resume and run-now
+- Routines: interval, loop, daily, weekly, once or cron, with pause, resume and run-now; a loop waits its delay after each run finishes, and the chat header shows the agent's next scheduled run
 - Windows toast notifications when an agent or step needs your action
 - Small unread number on the taskbar icon after an agent finishes a turn you have not opened (not while it is still working)
 

@@ -6,10 +6,11 @@ Internal deploy steps stay on this machine in the gitignored `release/` folder. 
 
 ## [Unreleased]
 
+## [0.1.17] — 2026-12-23
+
 ### Added
 
 - Small unread number on the Windows taskbar icon (same idea as Cursor), shown only after an agent **finishes** a turn (not while it is still working), and cleared when you open that agent
-
 - The chat header shows when the agent's next scheduled run is due (**Next:** date and time)
 - Press **Esc** in the embedded browser to go back to the chat
 - **Ctrl + mouse wheel** zooms the embedded browser (**Ctrl+0** resets to 100%); each agent keeps its own zoom
@@ -196,7 +197,8 @@ Keys stay in `secrets.bin`.
 - Settings → Updates checks tecadrise.ai for a newer installer
 - Publish only when the git tag matches the exe
 
-[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.16...HEAD
+[Unreleased]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.17...HEAD
+[0.1.17]: https://github.com/tecadrise-ai/TecAdRiseBot/compare/v0.1.16...v0.1.17
 [0.1.16]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.16
 [0.1.15]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.15
 [0.1.14]: https://github.com/tecadrise-ai/TecAdRiseBot/releases/tag/v0.1.14

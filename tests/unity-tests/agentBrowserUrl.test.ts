@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { allowInPageNavigation, normalizeBrowserUrl } from '../../src/lib/agentBrowserUrl.ts';
+import { allowInPageNavigation, normalizeBrowserUrl, rememberBrowserUrl } from '../../src/lib/agentBrowserUrl.ts';
+
+test('recent pages: newest first, unique, max 5, anchors count as the same page', () => {
+  let h: string[] = [];
+  for (const u of ['https://a/', 'https://b/', 'https://c/', 'https://a/', 'https://d/', 'https://e/', 'https://f/']) {
+    h = rememberBrowserUrl(h, u);
+  }
+  assert.deepEqual(h, ['https://f/', 'https://e/', 'https://d/', 'https://a/', 'https://c/']);
+  assert.deepEqual(rememberBrowserUrl(['https://a/p'], 'https://a/p#top'), ['https://a/p#top']);
+  assert.equal(rememberBrowserUrl(['https://a/#/one'], 'https://a/#/two').length, 2);
+});
 
 test('http(s) pages cannot navigate to file: URLs', () => {
   assert.equal(allowInPageNavigation('https://example.com/', 'file:///C:/Windows/win.ini'), null);

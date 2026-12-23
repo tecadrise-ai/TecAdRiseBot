@@ -2980,6 +2980,19 @@
   color: #1a1a1a;
 }
 
+.agent-browser-history {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.agent-browser-history select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
 .agent-browser-url:focus {
   outline: none;
   border-color: #6b63d6;

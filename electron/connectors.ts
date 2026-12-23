@@ -9,6 +9,7 @@ import * as db from './db.ts';
 import { getConnectors, getEnvMap, keepSecret, MASK, setConnectors } from './secrets.ts';
 import { checkSandboxUrl, normalizeFingerprint, testSandboxConnection } from './sandboxMcp.ts';
 import { ensurePlaywrightExtensionServer, stopPlaywrightExtensionServer } from './playwrightExtensionMcp.ts';
+import { workspaceMcpUrl } from './playwrightWorkspaceProxy.ts';
 import { isAllowedExternalUrl } from '../src/lib/openExternal.ts';
 import { pinHttpsUrl } from '../src/lib/pinnedHttps.ts';
 import { githubContentsApiPath } from '../src/lib/githubContents.ts';
@@ -804,7 +805,12 @@ export async function connectPlaywright(
     playwright: { token, executablePath, sessionName },
   });
   try {
-    const { url } = await ensurePlaywrightExtensionServer({ token, executablePath, sessionName });
+    const { url } = await ensurePlaywrightExtensionServer({
+      token,
+      executablePath,
+      sessionName,
+      workingDir: db.ensureWorkspacesDir(),
+    });
     return { ok: true, message: `Listening on ${url}` };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -1727,7 +1733,7 @@ export function setZohoMailMcp(fn: () => McpServers): void {
 
 /** Global HTTP MCP from Connectors. Tokens stay here, not in MCP JSON.
  * Never add npx/stdio connectors. BYOK cannot attach those; ship HTTP like Zoho, AgentMail, GitHub. */
-export async function connectorMcpServers(): Promise<McpServers> {
+export async function connectorMcpServers(agentWorkspaceDir?: string): Promise<McpServers> {
   const out: McpServers = {};
   const token = await canvaAccessToken();
   if (token) {
@@ -1790,14 +1796,15 @@ export async function connectorMcpServers(): Promise<McpServers> {
   const pw = readStore().playwright;
   if (pw?.token) {
     try {
-      const { url } = await ensurePlaywrightExtensionServer({
+      const { url, port } = await ensurePlaywrightExtensionServer({
         token: pw.token,
         executablePath: pw.executablePath,
         sessionName: pw.sessionName,
+        workingDir: db.ensureWorkspacesDir(),
       });
       out.playwright = {
         type: 'http',
-        url,
+        url: agentWorkspaceDir ? await workspaceMcpUrl(port, agentWorkspaceDir) : url,
       };
     } catch (e) {
       console.warn(

@@ -136,6 +136,7 @@ const api = {
         canGoBack: boolean;
         canGoForward: boolean;
         loading: boolean;
+        history?: string[];
         error?: string;
       }>,
     hide: () => ipcRenderer.invoke('browser:hide'),
@@ -153,6 +154,7 @@ const api = {
           canGoBack: boolean;
           canGoForward: boolean;
           loading: boolean;
+          history?: string[];
           error?: string;
         };
       }>,
@@ -168,6 +170,7 @@ const api = {
         canGoBack: boolean;
         canGoForward: boolean;
         loading: boolean;
+        history?: string[];
         error?: string;
       }) => void
     ) => {

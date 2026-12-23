@@ -6,6 +6,8 @@ export type PlaywrightExtensionConfig = {
   token: string;
   executablePath?: string;
   sessionName?: string;
+  /** Folder the server runs in. Without it, files land in the app's own folder. */
+  workingDir: string;
 };
 
 type RunningServer = {
@@ -126,6 +128,7 @@ async function startServer(cfg: PlaywrightExtensionConfig, configHash: string): 
   const spawnArgs = isWin ? rawArgs.map(quoteWinArg) : rawArgs;
 
   const child = spawn(command, spawnArgs, {
+    cwd: cfg.workingDir,
     shell: isWin,
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],

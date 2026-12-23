@@ -1,6 +1,6 @@
 import { BrowserWindow, WebContentsView, shell } from 'electron';
 import * as db from './db';
-import { allowInPageNavigation, normalizeBrowserUrl } from '../src/lib/agentBrowserUrl';
+import { allowInPageNavigation, normalizeBrowserUrl, rememberBrowserUrl } from '../src/lib/agentBrowserUrl';
 import { isAllowedExternalUrl } from '../src/lib/openExternal';
 
 export { normalizeBrowserUrl } from '../src/lib/agentBrowserUrl';
@@ -15,6 +15,7 @@ export type BrowserState = {
   canGoBack: boolean;
   canGoForward: boolean;
   loading: boolean;
+  history: string[];
   error?: string;
 };
 
@@ -37,13 +38,24 @@ export function getAgentBrowserUrl(agentId: string): string {
   return typeof url === 'string' ? url : '';
 }
 
-function saveAgentBrowserUrl(agentId: string, url: string): void {
+function readHistory(config: unknown): string[] {
+  const c = config && typeof config === 'object' ? (config as Record<string, unknown>) : {};
+  if (Array.isArray(c.browserHistory)) return c.browserHistory.filter((u): u is string => typeof u === 'string');
+  // Agents saved before history existed only have the last URL.
+  return typeof c.browserUrl === 'string' && c.browserUrl ? [c.browserUrl] : [];
+}
+
+/** `visited` = the page actually loaded, so it also goes into the recent list. */
+function saveAgentBrowserUrl(agentId: string, url: string, visited = false): void {
   if (!agentId || !url) return;
   const row = db.getAgent(agentId);
   if (!row) return;
   const cur = row.config && typeof row.config === 'object' ? { ...(row.config as Record<string, unknown>) } : {};
-  if (cur.browserUrl === url) return;
+  const before = readHistory(cur);
+  const history = visited ? rememberBrowserUrl(before, url) : before;
+  if (cur.browserUrl === url && JSON.stringify(cur.browserHistory) === JSON.stringify(history)) return;
   cur.browserUrl = url;
+  cur.browserHistory = history;
   try {
     db.updateAgent(agentId, { config: cur });
   } catch {
@@ -63,6 +75,7 @@ function currentState(): BrowserState {
     canGoBack: wc ? wc.navigationHistory.canGoBack() : false,
     canGoForward: wc ? wc.navigationHistory.canGoForward() : false,
     loading: wc ? wc.isLoading() : false,
+    history: activeAgentId ? readHistory(db.getAgent(activeAgentId)?.config) : [],
     ...(lastError ? { error: lastError } : {}),
   };
 }
@@ -107,7 +120,7 @@ function ensureView(win: BrowserWindow): WebContentsView {
     lastError = '';
     if (url && url !== 'about:blank') {
       lastUrl = url;
-      if (activeAgentId) saveAgentBrowserUrl(activeAgentId, url);
+      if (activeAgentId) saveAgentBrowserUrl(activeAgentId, url, true);
     }
     emitState(win);
   };

@@ -549,6 +549,15 @@ const Composer = memo(function Composer({
 });
 
 const chatRoleCache = new Map<string, ChatRole>();
+/** "file:///c%3A/x%20y.html" -> "file:///c:/x y.html" */
+function readableUrl(url: string): string {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    return url;
+  }
+}
+
 const browserOpenCache = new Map<string, boolean>();
 const chatScrollByAgent = new Map<string, { top: number; stick: boolean }>();
 
@@ -669,6 +678,7 @@ export function ChatView({
     canGoBack: boolean;
     canGoForward: boolean;
     loading: boolean;
+    history?: string[];
     error?: string;
   }>({ visible: false, url: '', title: '', canGoBack: false, canGoForward: false, loading: false });
   const browserHostRef = useRef<HTMLDivElement>(null);
@@ -1075,6 +1085,29 @@ export function ChatView({
               onChange={(e) => setBrowserUrlInput(e.target.value)}
               placeholder="http://localhost:6080  ·  file:///C:/.../dashboard.html  ·  https://..."
             />
+            {/* Native <select>: its popup draws above the embedded page, a DOM dropdown would be hidden behind it. */}
+            <span className="icon-btn agent-browser-history" title="Recent pages">
+              ▾
+              <select
+                aria-label="Recent pages"
+                value=""
+                disabled={!browserState.history?.length}
+                onChange={(e) => {
+                  const url = e.target.value;
+                  e.target.blur();
+                  if (url) submitBrowserUrl(url);
+                }}
+              >
+                <option value="" disabled>
+                  Recent pages
+                </option>
+                {browserState.history?.map((url) => (
+                  <option key={url} value={url}>
+                    {readableUrl(url)}
+                  </option>
+                ))}
+              </select>
+            </span>
             <button type="submit" className="secondary">
               Go
             </button>

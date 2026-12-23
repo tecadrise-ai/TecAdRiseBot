@@ -603,7 +603,7 @@ async function mcpServersForAgent(
   opts?: { includePlaywright?: boolean }
 ): Promise<McpServers | undefined> {
   const always = mergeMcpServers(serversFromUnknown(config?.mcpServers ?? {}), extraMcp || {});
-  const shared = mergeMcpServers(loadGlobalMcpServers(), await connectorMcpServers());
+  const shared = mergeMcpServers(loadGlobalMcpServers(), await connectorMcpServers(cwd));
   const merged = mergeMcpServers(shared, always);
   if (!Object.keys(merged).length) return {};
   const pinned: McpServers = {};

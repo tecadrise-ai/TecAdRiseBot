@@ -40,6 +40,15 @@ export function isHttpFamilyUrl(url: string): boolean {
   }
 }
 
+/**
+ * Recently visited pages, newest first, max 5, no repeats. "page#section" is the same page as "page";
+ * hash-router routes ("#/x", "#!x") are separate pages.
+ */
+export function rememberBrowserUrl(history: string[], url: string): string[] {
+  const page = (u: string) => u.replace(/#(?![/!]).*$/, '');
+  return [url, ...history.filter((u) => page(u) !== page(url))].slice(0, 5);
+}
+
 /** Web-initiated navigation (window.open / in-page links). file: is refused from http(s) pages. */
 export function allowInPageNavigation(fromUrl: string, toUrl: string): string | null {
   const safe = normalizeBrowserUrl(toUrl);

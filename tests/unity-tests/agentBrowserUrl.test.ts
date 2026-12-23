@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { allowInPageNavigation, normalizeBrowserUrl, rememberBrowserUrl } from '../../src/lib/agentBrowserUrl.ts';
+import { allowInPageNavigation, normalizeBrowserUrl, rememberBrowserUrl, stepZoom } from '../../src/lib/agentBrowserUrl.ts';
+
+test('zoom steps up and down and stops at 25% and 500%', () => {
+  assert.equal(stepZoom(1, 'in'), 1.1);
+  assert.equal(stepZoom(1, 'out'), 0.9);
+  assert.equal(stepZoom(5, 'in'), 5);
+  assert.equal(stepZoom(0.25, 'out'), 0.25);
+});
 
 test('recent pages: newest first, unique, max 5, anchors count as the same page', () => {
   let h: string[] = [];

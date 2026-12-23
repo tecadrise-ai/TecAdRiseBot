@@ -328,6 +328,12 @@ function registerIpc() {
       }
     ) => {
       const prev = db.getAgent(id);
+      // The embedded browser writes these itself; the UI's copy of the config can be older.
+      if (patch.config && prev?.config) {
+        for (const key of ['browserUrl', 'browserHistory', 'browserZoom']) {
+          if (key in prev.config) patch.config[key] = (prev.config as Record<string, unknown>)[key];
+        }
+      }
       const next = db.updateAgent(id, patch);
       if (prev && shouldRecreateSdkAgent(prev, patch)) dropAgentHandle(id);
       return next;

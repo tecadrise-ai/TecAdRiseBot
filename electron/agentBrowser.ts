@@ -1,6 +1,6 @@
 import { BrowserWindow, WebContentsView, shell } from 'electron';
 import * as db from './db';
-import { allowInPageNavigation, normalizeBrowserUrl, rememberBrowserUrl } from '../src/lib/agentBrowserUrl';
+import { allowInPageNavigation, normalizeBrowserUrl, rememberBrowserUrl, stepZoom } from '../src/lib/agentBrowserUrl';
 import { isAllowedExternalUrl } from '../src/lib/openExternal';
 
 export { normalizeBrowserUrl } from '../src/lib/agentBrowserUrl';
@@ -63,6 +63,27 @@ function saveAgentBrowserUrl(agentId: string, url: string, visited = false): voi
   }
 }
 
+function readZoom(agentId: string): number {
+  const config = db.getAgent(agentId)?.config as Record<string, unknown> | null | undefined;
+  const zoom = Number(config?.browserZoom);
+  return zoom >= 0.25 && zoom <= 5 ? zoom : 1;
+}
+
+/**
+ * Show the active agent's zoom. Chromium remembers zoom per site for the whole shared view,
+ * so this runs after every page load and agent switch.
+ */
+function applyZoom(wc: Electron.WebContents): void {
+  if (activeAgentId) wc.setZoomFactor(readZoom(activeAgentId));
+}
+
+function setAgentZoom(wc: Electron.WebContents, zoom: number): void {
+  const row = activeAgentId ? db.getAgent(activeAgentId) : null;
+  if (!row) return;
+  db.updateAgent(row.id, { config: { ...(row.config || {}), browserZoom: zoom } });
+  wc.setZoomFactor(zoom);
+}
+
 function currentState(): BrowserState {
   const wc = view && !view.webContents.isDestroyed() ? view.webContents : null;
   const liveUrl = wc ? wc.getURL() : '';
@@ -122,6 +143,7 @@ function ensureView(win: BrowserWindow): WebContentsView {
       lastUrl = url;
       if (activeAgentId) saveAgentBrowserUrl(activeAgentId, url, true);
     }
+    applyZoom(wc);
     emitState(win);
   };
   wc.on('did-navigate', onNav);
@@ -130,8 +152,21 @@ function ensureView(win: BrowserWindow): WebContentsView {
     lastError = '';
     emitState(win);
   });
+  // Ctrl+wheel only raises an event; the zoom itself is up to us. One notch can be reported twice in a row.
+  let lastZoom = { direction: '', at: 0 };
+  wc.on('zoom-changed', (_e, direction) => {
+    const at = performance.now();
+    const repeat = direction === lastZoom.direction && at - lastZoom.at < 5;
+    lastZoom = { direction, at };
+    if (!repeat && activeAgentId) setAgentZoom(wc, stepZoom(readZoom(activeAgentId), direction));
+  });
   // Keys typed in the page never reach the React UI, so Esc (back to chat) is caught here.
   wc.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === '0' && input.control && !input.alt) {
+      event.preventDefault();
+      setAgentZoom(wc, 1);
+      return;
+    }
     if (input.type !== 'keyDown' || input.key !== 'Escape') return;
     if (input.control || input.alt || input.shift || input.meta) return;
     const host = attachedWin || win;
@@ -192,6 +227,7 @@ export function openAgentBrowser(
     }
     v.setBounds(bounds);
     visible = true;
+    applyZoom(v.webContents);
     const cur = v.webContents.getURL();
     if (agentChanged || !cur || cur === 'about:blank' || (requested && cur !== requested)) {
       lastUrl = targetUrl;

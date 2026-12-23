@@ -11,7 +11,8 @@ Internal deploy steps stay on this machine in the gitignored `release/` folder. 
 - Small unread number on the Windows taskbar icon (same idea as Cursor), shown only after an agent **finishes** a turn (not while it is still working), and cleared when you open that agent
 
 - Press **Esc** in the embedded browser to go back to the chat
-- The embedded browser remembers each agent's last 5 pages; pick one from **▾** next to the address bar
+- **Ctrl + mouse wheel** zooms the embedded browser (**Ctrl+0** resets to 100%); each agent keeps its own zoom
+- The embedded browser remembers each agent's last 5 pages; click the address bar to see and reopen them
 
 ### Changed
 

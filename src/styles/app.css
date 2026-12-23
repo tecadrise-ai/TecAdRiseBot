@@ -2980,17 +2980,49 @@
   color: #1a1a1a;
 }
 
-.agent-browser-history {
-  position: relative;
+.agent-browser-recent {
   flex: 0 0 auto;
+  margin: 0;
+  padding: 4px 8px;
+  list-style: none;
+  background: #ffffff;
+  border-bottom: 1px solid #e6e6e9;
 }
 
-.agent-browser-history select {
-  position: absolute;
-  inset: 0;
+.agent-browser-recent button {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
   width: 100%;
-  opacity: 0;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #1a1a1a;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.agent-browser-recent button:hover {
+  background: #f0f0f3;
+}
+
+.agent-browser-recent strong {
+  flex: 0 0 auto;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.agent-browser-recent span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #6b7280;
+  font-size: 12px;
 }
 
 .agent-browser-url:focus {

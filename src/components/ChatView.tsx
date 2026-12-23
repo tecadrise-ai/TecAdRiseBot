@@ -558,6 +558,12 @@ function readableUrl(url: string): string {
   }
 }
 
+/** Short label: the file or last path part, else the host. */
+function pageName(url: string): string {
+  const path = readableUrl(url).replace(/[?#].*$/, '').replace(/\/+$/, '');
+  return path.slice(path.lastIndexOf('/') + 1) || url;
+}
+
 const browserOpenCache = new Map<string, boolean>();
 const chatScrollByAgent = new Map<string, { top: number; stick: boolean }>();
 
@@ -670,6 +676,7 @@ export function ChatView({
     });
   };
   const [browserUrlInput, setBrowserUrlInput] = useState('');
+  const [recentOpen, setRecentOpen] = useState(false);
   const [browserError, setBrowserError] = useState('');
   const [browserState, setBrowserState] = useState<{
     visible: boolean;
@@ -1083,31 +1090,19 @@ export function ChatView({
               spellCheck={false}
               value={browserUrlInput}
               onChange={(e) => setBrowserUrlInput(e.target.value)}
+              onFocus={() => setRecentOpen(true)}
+              onClick={() => setRecentOpen(true)}
+              onBlur={() => setRecentOpen(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') setRecentOpen(false);
+                // First Esc closes the list, the next one goes back to chat.
+                if (e.key === 'Escape' && recentOpen && browserState.history?.length) {
+                  e.preventDefault();
+                  setRecentOpen(false);
+                }
+              }}
               placeholder="http://localhost:6080  ·  file:///C:/.../dashboard.html  ·  https://..."
             />
-            {/* Native <select>: its popup draws above the embedded page, a DOM dropdown would be hidden behind it. */}
-            <span className="icon-btn agent-browser-history" title="Recent pages">
-              ▾
-              <select
-                aria-label="Recent pages"
-                value=""
-                disabled={!browserState.history?.length}
-                onChange={(e) => {
-                  const url = e.target.value;
-                  e.target.blur();
-                  if (url) submitBrowserUrl(url);
-                }}
-              >
-                <option value="" disabled>
-                  Recent pages
-                </option>
-                {browserState.history?.map((url) => (
-                  <option key={url} value={url}>
-                    {readableUrl(url)}
-                  </option>
-                ))}
-              </select>
-            </span>
             <button type="submit" className="secondary">
               Go
             </button>
@@ -1122,6 +1117,28 @@ export function ChatView({
               ↗
             </button>
           </form>
+          {/* In the layout, not floating: the embedded page is a native view that would cover a floating list. */}
+          {recentOpen && browserState.history?.length ? (
+            <ul className="agent-browser-recent" aria-label="Recent pages">
+              {browserState.history.map((url) => (
+                <li key={url}>
+                  <button
+                    type="button"
+                    title={readableUrl(url)}
+                    // Keep focus in the address bar, otherwise the list closes before the click lands.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      (document.activeElement as HTMLElement | null)?.blur();
+                      submitBrowserUrl(url);
+                    }}
+                  >
+                    <strong>{pageName(url)}</strong>
+                    <span>{readableUrl(url)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {browserError ? <div className="agent-browser-error">{browserError}</div> : null}
           <div ref={browserHostRef} className="agent-browser-host">
             {!browserState.visible ? (

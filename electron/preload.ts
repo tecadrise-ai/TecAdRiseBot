@@ -368,6 +368,7 @@ const api = {
       'sandbox:changed',
       'sandbox:health',
       'taskbar:badge',
+      'browser:escape',
     ];
     if (!allowed.includes(channel)) return () => undefined;
     const wrapped = (_: Electron.IpcRendererEvent, ...args: unknown[]) => listener(...args);

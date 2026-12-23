@@ -741,6 +741,25 @@ export function ChatView({
     };
   }, [agent?.id, browserOpen, modalOpen]);
 
+  // Esc leaves the embedded browser: from our toolbar (keydown) or from inside the page (browser:escape).
+  useEffect(() => {
+    if (!browserOpen || modalOpen) return;
+    const backToChat = () => setBrowserOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      // Other text fields (e.g. renaming an agent in the sidebar) keep their own Esc.
+      if (t?.closest('input, textarea') && !t.closest('.agent-browser-pane')) return;
+      backToChat();
+    };
+    window.addEventListener('keydown', onKey);
+    const off = window.tecapi.on('browser:escape', backToChat);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      off();
+    };
+  }, [browserOpen, modalOpen]);
+
   function submitBrowserUrl(raw: string) {
     if (!agent?.id) return;
     const el = browserHostRef.current;

@@ -8,6 +8,7 @@ import { listModels as sdkListModels, runAgentTurn, isAgentBusy, cancelAgentRun,
 import { unpackAssistantBody } from '../src/lib/assistantBody';
 import { formatModelLabel, cheapDefaultConfig, shouldRecreateSdkAgent } from '../src/lib/modelOptions';
 import { resolveAgentTargetFromList, type ResolvedAgentTarget } from '../src/lib/agentTarget';
+import { trackRoutineRun } from '../src/lib/schedule';
 import { ownerSettingsForRunner, startFromRoutine } from './workflows/service';
 import { workflowRunsDir } from './workflows/traceFiles';
 import {
@@ -376,9 +377,11 @@ export async function runRoutineNow(id: string) {
   if (!r) throw new Error('Routine not found');
   db.updateRoutine(id, { lastRunAt: Date.now() });
   if (r.workflowId) return startFromRoutine(r);
-  return sendChat(r.agentId, db.formatRoutineUserText(r), {
-    source: 'routine',
-  });
+  return trackRoutineRun(
+    r.id,
+    () => sendChat(r.agentId, db.formatRoutineUserText(r), { source: 'routine' }),
+    db.touchLoopRoutine
+  );
 }
 
 export async function sendInterbot(fromId: string, toTarget: string, text: string) {

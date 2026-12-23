@@ -165,6 +165,8 @@ const dbMock = {
     const m = messages.find((x) => x.id === id);
     if (m) m.content = content;
   },
+  markAgentIncoming: () => undefined,
+  touchLoopRoutine: () => undefined,
   patchMessageMeta: (id: string, patch: Record<string, unknown>) => {
     const m = messages.find((x) => x.id === id);
     if (!m) return;

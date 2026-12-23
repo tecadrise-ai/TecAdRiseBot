@@ -15,6 +15,7 @@ import {
 } from '../src/lib/seedSkills';
 import { normalizeAgentId } from '../src/lib/safeFsPath';
 import { unreadIncomingCount } from '../src/lib/taskbarBadge';
+import { isLoopSchedule } from '../src/lib/schedule';
 
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
@@ -887,6 +888,12 @@ export function updateRoutine(
   );
   persist();
   return getRoutine(id);
+}
+
+/** A loop routine's run (or one of its workflow turns) just ended: count the delay from now. */
+export function touchLoopRoutine(id: string): void {
+  const r = getRoutine(id);
+  if (r && isLoopSchedule(r.cron)) updateRoutine(id, { lastRunAt: Date.now() });
 }
 
 export function deleteRoutine(id: string): void {

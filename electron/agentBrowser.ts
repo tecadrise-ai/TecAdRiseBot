@@ -117,6 +117,16 @@ function ensureView(win: BrowserWindow): WebContentsView {
     lastError = '';
     emitState(win);
   });
+  // Keys typed in the page never reach the React UI, so Esc (back to chat) is caught here.
+  wc.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || input.key !== 'Escape') return;
+    if (input.control || input.alt || input.shift || input.meta) return;
+    const host = attachedWin || win;
+    if (host.isDestroyed()) return;
+    event.preventDefault();
+    host.webContents.focus();
+    host.webContents.send('browser:escape');
+  });
   wc.on('dom-ready', () => {
     void wc.insertCSS('html, body { overscroll-behavior: none !important; }').catch(() => {});
   });

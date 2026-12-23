@@ -3,6 +3,7 @@ import { CronExpressionParser } from 'cron-parser';
 import * as db from './db';
 import { isAgentBusy, runAgentTurn } from './agentRunner';
 import * as workflows from './workflows/service';
+import { isRoutineRunning, trackRoutineRun } from '../src/lib/schedule';
 
 let timer: NodeJS.Timeout | null = null;
 let winRef: BrowserWindow | null = null;
@@ -100,12 +101,11 @@ async function fire(r: db.RoutineRow, now: number): Promise<void> {
   db.updateRoutine(r.id, { lastRunAt: now });
   const prompt = db.formatRoutineUserText(r);
   // Do not await the whole turn: one slow routine must not block every other routine.
-  void runAgentTurn({
-    agentId: r.agentId,
-    userText: prompt,
-    win: winRef,
-    source: 'routine',
-  })
+  void trackRoutineRun(
+    r.id,
+    () => runAgentTurn({ agentId: r.agentId, userText: prompt, win: winRef, source: 'routine' }),
+    db.touchLoopRoutine
+  )
     .catch((e) => console.error('routine turn failed', r.id, e))
     .finally(() => notifyFired(r.id, now));
 }
@@ -129,6 +129,8 @@ async function tickInner(): Promise<void> {
       const stored = (r.cron || '').trim();
       const interval = parseInterval(stored);
       if (interval) {
+        // Loop = "repeat with delay": the delay only starts once the previous run has ended.
+        if (interval.loop && (isRoutineRunning(r.id) || (r.workflowId && workflows.isRoutineRunBusy(r.id)))) continue;
         const last = r.lastRunAt ?? 0;
         if (!last) {
           if (interval.loop) {

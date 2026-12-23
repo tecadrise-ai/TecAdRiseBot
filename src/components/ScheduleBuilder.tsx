@@ -52,7 +52,7 @@ export function ScheduleBuilder({ value, onChange }: Props) {
       </div>
 
       {value.kind === 'loop' && (
-        <p className="hint">Loop runs tasks immediately, waits the delay, then repeats until disabled.</p>
+        <p className="hint">Loop runs immediately, then waits the delay after each run finishes before starting the next, until disabled.</p>
       )}
 
       {value.kind === 'daily' && (

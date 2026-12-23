@@ -141,6 +141,36 @@ export function describeSchedule(stored: string): string {
   return d.cronExpr ? `Cron: ${d.cronExpr}` : 'Custom cron';
 }
 
+/** Loop ("loop:5m", legacy "5m") waits its delay after a run ENDS. Interval stays start-to-start. */
+export function isLoopSchedule(stored: string): boolean {
+  return /^(loop:)?\d+[smhd]$/.test((stored || '').trim());
+}
+
+const runningRoutines = new Map<string, number>();
+
+export function isRoutineRunning(routineId: string): boolean {
+  return runningRoutines.has(routineId);
+}
+
+/** Marks a routine busy until `run` settles, then calls `onEnd` (which restarts the loop delay). */
+export async function trackRoutineRun<T>(
+  routineId: string,
+  run: () => Promise<T>,
+  onEnd: (routineId: string) => void
+): Promise<T> {
+  runningRoutines.set(routineId, (runningRoutines.get(routineId) || 0) + 1);
+  try {
+    return await run();
+  } finally {
+    const left = (runningRoutines.get(routineId) || 1) - 1;
+    if (left > 0) runningRoutines.set(routineId, left);
+    else {
+      runningRoutines.delete(routineId);
+      onEnd(routineId);
+    }
+  }
+}
+
 export function intervalMs(every: number, unit: ScheduleDraft['unit']): number {
   const n = Math.max(1, every || 1);
   if (unit === 's') return n * 1000;

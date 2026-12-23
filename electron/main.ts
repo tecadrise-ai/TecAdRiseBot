@@ -68,6 +68,7 @@ import { cheapDefaultConfig, shouldRecreateSdkAgent } from '../src/lib/modelOpti
 import { openInDefaultBrowser as openAllowedExternal } from '../src/lib/openExternal';
 import { isPathInside, realpathOrResolve } from '../src/lib/safeFsPath';
 import { MAIN_WINDOW_WEB_PREFERENCES } from '../src/lib/windowPrefs';
+import { trackRoutineRun } from '../src/lib/schedule';
 import {
   APP_USER_MODEL_ID,
   APP_DISPLAY_NAME,
@@ -677,12 +678,17 @@ function registerIpc() {
     if (!r) throw new Error('Routine not found');
     db.updateRoutine(id, { lastRunAt: Date.now() });
     if (r.workflowId) return workflows.startFromRoutine(r);
-    return runAgentTurn({
-      agentId: r.agentId,
-      userText: db.formatRoutineUserText(r),
-      win: mainWindow,
-      source: 'routine',
-    });
+    return trackRoutineRun(
+      r.id,
+      () =>
+        runAgentTurn({
+          agentId: r.agentId,
+          userText: db.formatRoutineUserText(r),
+          win: mainWindow,
+          source: 'routine',
+        }),
+      db.touchLoopRoutine
+    );
   });
 
   ipcMain.handle('workflows:list', (_e, ownerAgentId?: string) => workflows.listWorkflowsView(ownerAgentId || undefined));

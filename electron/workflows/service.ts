@@ -112,7 +112,10 @@ function commit(run: WorkflowRun): WorkflowRun {
   syncWorkflowTrace(prev, run);
   if (run.state === 'done' || run.state === 'aborted') store.pruneFinishedRuns(run.workflowId);
   // Outcomes a human acts on must survive a hard kill, not wait for the debounced save.
-  if (run.state === 'done' || run.state === 'aborted' || run.state === 'blocked') db.flushPersist();
+  if (run.state === 'done' || run.state === 'aborted' || run.state === 'blocked') {
+    if (run.routineId && prev?.state !== run.state) db.touchLoopRoutine(run.routineId);
+    db.flushPersist();
+  }
   broadcast(run);
   return run;
 }
@@ -533,6 +536,13 @@ export function startRun(input: {
   return viewOf(run);
 }
 
+/** True while the routine's workflow is still working (a blocked, done or aborted run is over). */
+export function isRoutineRunBusy(routineId: string): boolean {
+  if (store.listActiveRuns().some((x) => x.routineId === routineId && x.state !== 'blocked')) return true;
+  const latest = store.getLatestRunForRoutine(routineId);
+  return !!latest && inFlight.has(latest.id);
+}
+
 /** Routine fired in Step workflow mode: resume its active or aborted run, or start a new one. */
 export function startFromRoutine(r: db.RoutineRow): { ok: boolean; run?: RunView; note?: string } {
   if (!r.workflowId) return { ok: false, note: 'Routine has no workflow' };
@@ -745,6 +755,8 @@ async function runTurn(run: WorkflowRun, role: 'runner' | 'review' | 'fix', wf: 
   } finally {
     inFlight.delete(run.id);
     dispatchedAgents.delete(agentId);
+    // The turn can keep writing after the run is marked done; the loop delay counts from here.
+    if (run.routineId) db.touchLoopRoutine(run.routineId);
   }
   const after = store.getRun(run.id);
   if (after) broadcast(after);
